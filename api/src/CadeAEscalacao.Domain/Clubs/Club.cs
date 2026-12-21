@@ -80,6 +80,8 @@ public sealed class Club : AggregateRoot
 
     public bool IsMember(Guid personId) => Find(personId) is not null;
 
+    public bool IsPresident(Guid personId) => RoleOf(personId) is ClubRole.President;
+
     public bool IsBoard(Guid personId) => RoleOf(personId) is ClubRole.President or ClubRole.VicePresident;
 
     public void Rename(string name) => Name = Guard.Text(name, "Nome do clube");

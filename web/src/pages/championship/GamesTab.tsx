@@ -1,5 +1,6 @@
+import Stack from '@mui/material/Stack'
 import useMediaQuery from '@mui/material/useMediaQuery'
-import { Button, Chip, DatePicker, Link, Select, Typography } from '@tessera-ts/assets'
+import { Button, Chip, DatePicker, IconButton, Link, Select, Typography } from '@tessera-ts/assets'
 import { DataTable, EmptyState, TemplateIcon, type DataTableColumn } from '@tessera-ts/templates'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
@@ -30,6 +31,7 @@ export function GamesTab({ championship }: ChampionshipTabProps) {
   const { run, pending } = useAction()
   const [opening, setOpening] = useState(false)
   const [voting, setVoting] = useState<GameDaySummary | null>(null)
+  const [deleting, setDeleting] = useState<GameDaySummary | null>(null)
   const [date, setDate] = useState<Date | null>(() => nextMatchDate(championship.settings.matchDay))
   const [absent, setAbsent] = useState<string[]>([])
   const [chosenCoach, setChosenCoach] = useState<string | null>(null)
@@ -52,6 +54,10 @@ export function GamesTab({ championship }: ChampionshipTabProps) {
     { id: 'coach', header: 'Professor', minWidth: 130, value: (game) => game.coachName ?? '', render: (game) => game.coachName ?? '–' },
     { id: 'status', header: 'Situação', width: 190, searchable: false, value: (game) => gameStatusLabel[game.status], render: status },
   ]
+  const deleteButton = (game: GameDaySummary) => (
+    <IconButton size="small" iconColor="error.main" icon={<TemplateIcon name="delete" size="inherit" />} label={`Excluir o jogo de ${formatLongDate(game.date)}`} onClick={() => setDeleting(game)} />
+  )
+  const deleteColumn: DataTableColumn<GameDaySummary> = { id: 'delete', header: 'Excluir', align: 'right', width: 90, searchable: false, sortable: false, render: deleteButton }
 
   return (
     <Section title="Jogos" icon="calendar" actions={championship.isBoard && <Button disabled={regulars.length === 0} onClick={() => setOpening(true)}>Abrir lista de jogo</Button>}>
@@ -78,15 +84,33 @@ export function GamesTab({ championship }: ChampionshipTabProps) {
               ...(isNarrow ? [] : wideColumns),
               {
                 id: 'players', header: isNarrow ? 'Votação' : 'Jogadores e votação', align: 'right', width: isNarrow ? 80 : 180, searchable: false, sortable: false,
-                render: (game) => game.status === 'Finished'
-                  ? <Button size="small" variant="outlined" aria-label={`Ver jogadores e votação, ${formatLongDate(game.date)}`} onClick={() => setVoting(game)}>{isNarrow ? 'Ver' : 'Ver jogadores'}</Button>
-                  : isNarrow ? status(game) : '–',
+                render: (game) => {
+                  const content = game.status === 'Finished'
+                    ? <Button size="small" variant="outlined" aria-label={`Ver jogadores e votação, ${formatLongDate(game.date)}`} onClick={() => setVoting(game)}>{isNarrow ? 'Ver' : 'Ver jogadores'}</Button>
+                    : isNarrow ? status(game) : '–'
+                  // No celular a lixeira fica embaixo, porque outra coluna só apareceria rolando para o lado.
+                  return isNarrow && championship.isPresident ? <Stack sx={{ alignItems: 'flex-end', gap: 0.5 }}>{content}{deleteButton(game)}</Stack> : content
+                },
               },
+              ...(championship.isPresident && !isNarrow ? [deleteColumn] : []),
             ]}
           />
         )}
       </Async>
       {voting && <GameVotingDrawer game={voting} scope={{ clubId: championship.clubId, championshipId: championship.id, seasonId: seasonIdOn(voting.date, championship) }} onClose={() => setVoting(null)} />}
+      {deleting && (
+        <FormModal
+          danger title="Excluir o jogo" submitLabel="Excluir jogo" pending={pending} onClose={() => setDeleting(null)}
+          onSubmit={() => void run(() => api.delete(`/api/game-days/${deleting.id}`), 'Jogo excluído.').then((ok) => ok && setDeleting(null))}
+        >
+          <Typography><strong>{formatLongDate(deleting.date)}</strong>{formatResult(deleting) && `, ${formatResult(deleting)}`}</Typography>
+          <Typography>
+            {deleting.status === 'Finished'
+              ? 'A lista, os times, o placar e os votos somem de vez. A classificação é recalculada sem este jogo.'
+              : 'A lista e os times somem de vez.'} Não dá para desfazer.
+          </Typography>
+        </FormModal>
+      )}
       {opening && (
         <FormModal
           title="Abrir lista de jogo" submitLabel="Abrir lista" pending={pending} disabled={!coachId || !isInSeason} onClose={() => setOpening(false)}

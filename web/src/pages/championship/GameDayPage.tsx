@@ -54,7 +54,7 @@ export function GameDayPage() {
 function OpenList({ day, championship }: Props) {
   const { run, pending } = useAction()
   const [dialog, setDialog] = useState<'add' | 'cancel' | null>(null)
-  const [personId, setPersonId] = useState<string | null>(null)
+  const [personIds, setPersonIds] = useState<string[]>([])
   const [isAssigning, setIsAssigning] = useState(false)
   const { isBoard, canSignUp, canSetPartner, canAssignSides, myEntryId } = day.permissions
   const url = `/api/game-days/${day.id}`
@@ -106,12 +106,12 @@ function OpenList({ day, championship }: Props) {
         {myEntryId && <Button variant="outlined" disabled={pending} onClick={() => void run(() => api.delete(`${url}/entries/${myEntryId}`), 'Você saiu da lista.')}>Não vou, tirar meu nome</Button>}
         {isBoard && (
           <>
-            <Button variant="outlined" onClick={() => { setPersonId(null); setDialog('add') }}>Colocar alguém</Button>
+            <Button variant="outlined" onClick={() => { setPersonIds([]); setDialog('add') }}>Colocar jogadores</Button>
             <Button variant="outlined" disabled={pending} onClick={() => void run(() => api.post(`${url}/hired-goalkeepers`), 'Goleiro de aluguel na lista.')}>Goleiro de aluguel</Button>
-            <Button variant="text" textColor="error.main" onClick={() => setDialog('cancel')}>Cancelar jogo</Button>
           </>
         )}
-        {canSetPartner && !canAssignSides && <Typography fontSize={14} textColor="text.secondary">Indique a dupla para iniciar a escalação.</Typography>}
+        {canSetPartner && !canAssignSides && <Typography fontSize={18} fontWeight={700} textColor="error.main">Indique a dupla para iniciar a escalação.</Typography>}
+        {isBoard && <Box sx={{ ml: 'auto' }}><Button variant="text" textColor="error.main" onClick={() => setDialog('cancel')}>Cancelar jogo</Button></Box>}
       </Toolbar>}
       <Columns>
         {list(`Vão jogar (${day.playing.length} de ${day.capacity})`, 'groups', day.playing, 'Ninguém na lista.')}
@@ -120,8 +120,8 @@ function OpenList({ day, championship }: Props) {
       {day.out.length > 0 && <Typography textColor="text.secondary">Não vão: {day.out.map(nameOf).join(', ')}.</Typography>}
 
       {dialog === 'add' && (
-        <FormModal title="Colocar alguém na lista" submitLabel="Colocar na lista" pending={pending} disabled={!personId} onClose={close} onSubmit={() => submit(() => api.post(`${url}/entries`, { personId }), 'Nome colocado na lista.')}>
-          <Select label="Pessoa do elenco" searchable value={personId} onChange={setPersonId} options={(championship?.roster ?? []).filter((p) => !listed.has(p.person.id)).map((p) => ({ value: p.person.id, label: `${p.person.name} (${kindLabel[p.kind].toLowerCase()})` }))} />
+        <FormModal title="Colocar jogadores na lista" submitLabel={personIds.length > 1 ? `Colocar ${personIds.length} na lista` : 'Colocar na lista'} pending={pending} disabled={personIds.length === 0} onClose={close} onSubmit={() => submit(() => api.post(`${url}/entries`, { personIds }), personIds.length > 1 ? `${personIds.length} nomes colocados na lista.` : 'Nome colocado na lista.')}>
+          <Select label="Pessoas do elenco" multiple searchable helperText="Marque quantas quiser. Elas entram na ordem em que você marcar." value={personIds} onChange={setPersonIds} options={(championship?.roster ?? []).filter((p) => !listed.has(p.person.id)).map((p) => ({ value: p.person.id, label: `${p.person.name} (${kindLabel[p.kind].toLowerCase()})` }))} />
         </FormModal>
       )}
       {dialog === 'cancel' && (

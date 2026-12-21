@@ -104,15 +104,23 @@ public sealed class GameDayService(
         return day.Id;
     }
 
-    /// <summary>Cada pessoa coloca o próprio nome; a diretoria coloca o de qualquer pessoa do elenco.</summary>
-    public Task SignUpAsync(Guid id, Guid? personId, CancellationToken ct) => ChangeAsync(id, c =>
+    /// <summary>
+    /// Cada pessoa coloca o próprio nome; a diretoria coloca o de qualquer pessoa do elenco, várias de uma vez.
+    /// Os nomes entram na ordem recebida, que vale para a suplência. Se um for recusado, nenhum entra.
+    /// </summary>
+    /// <param name="personIds">Nulo ou vazio: a própria pessoa.</param>
+    public Task SignUpAsync(Guid id, IReadOnlyList<Guid>? personIds, CancellationToken ct) => ChangeAsync(id, c =>
     {
-        if (personId is { } other && other != c.Me)
+        IReadOnlyList<Guid> names = personIds is { Count: > 0 } ? personIds : [c.Me];
+        if (names.Any(personId => personId != c.Me))
         {
             EnsureBoard(c);
         }
 
-        c.Day.SignUp(c.Championship, personId ?? c.Me);
+        foreach (var personId in names)
+        {
+            c.Day.SignUp(c.Championship, personId);
+        }
     }, ct);
 
     public Task WithdrawAsync(Guid id, Guid entryId, CancellationToken ct) => ChangeAsync(id, c =>
@@ -182,6 +190,19 @@ public sealed class GameDayService(
         AsBoardAsync(id, c => c.Day.RegisterResult(c.Championship.Modality, scoreA, scoreB), ct);
 
     public Task CancelAsync(Guid id, CancellationToken ct) => AsBoardAsync(id, c => c.Day.Cancel(), ct);
+
+    /// <summary>Apaga o jogo de vez, com lista, times, placar e votos. Só o presidente.</summary>
+    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    {
+        var (day, _, club, me) = await LoadAsync(id, ct);
+        if (!club.IsPresident(me))
+        {
+            throw new ForbiddenException("Só o presidente pode excluir um jogo.");
+        }
+
+        gameDays.Remove(day);
+        await unitOfWork.SaveAsync(ct);
+    }
 
     private static bool CanActAs(Context c, Guid? entryId) =>
         c.Club.IsBoard(c.Me) || (entryId is not null && c.Day.FindByPerson(c.Me)?.Id == entryId);

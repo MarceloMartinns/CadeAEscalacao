@@ -37,6 +37,7 @@ public sealed record ChampionshipDetails(
     Guid ClubId,
     string ClubName,
     bool IsBoard,
+    bool IsPresident,
     Guid MyId,
     ChampionshipRequest Settings,
     bool AllowsDraw,
@@ -85,7 +86,7 @@ public sealed class ChampionshipService(
         var rules = ModalityRules.For(championship.Modality);
 
         return new ChampionshipDetails(
-            championship.Id, club.Id, club.Name, isBoard, me,
+            championship.Id, club.Id, club.Name, isBoard, club.IsPresident(me), me,
             new ChampionshipRequest(
                 championship.Name, championship.Modality, championship.PlayersPerSide, championship.MatchDay, championship.StartTime,
                 championship.Location, championship.Scoring, championship.Substitutes),

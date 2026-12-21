@@ -98,7 +98,7 @@ public sealed class FlowTests : IDisposable
 
         var dayId = await ana.CreateAsync(
             $"/api/championships/{championshipId}/game-days", new { date = "2026-12-20", coachPersonId = people[0], absentPersonIds = new[] { people[5] } });
-        await ana.PostAsync($"/api/game-days/{dayId}/entries", new { personId = substitute });
+        await ana.PostAsync($"/api/game-days/{dayId}/entries", new { personIds = new[] { substitute } });
         var day = await ana.GetAsync<GameDayDetails>($"/api/game-days/{dayId}");
         Assert.Equal(6, day.Playing.Count);
         Assert.Contains(day.Playing, e => e.Person!.Id == substitute);
@@ -129,6 +129,41 @@ public sealed class FlowTests : IDisposable
         Assert.Equal(0, history.Rows.Single(r => r.Person.Id == people[1]).Results[dayId]);
         Assert.DoesNotContain(history.Rows, r => r.Person.Id == people[5]);
         Assert.Equal(me, (await ana.GetAsync<ChampionshipDetails>($"/api/championships/{championshipId}")).Rotation[^1]);
+    }
+
+    [Fact]
+    public async Task GameDay_SeveralNamesAtOnce_AndOnlyThePresidentDeletes()
+    {
+        var ana = await _factory.SignUpAsync("Ana");
+        var (clubId, championshipId, people) = await CreateChampionshipAsync(ana, regulars: 6);
+        var bia = await _factory.SignUpAsync("Bia");
+        await bia.PostAsync($"/api/clubs/{clubId}/join-requests");
+        var request = Assert.Single((await ana.GetAsync<ClubDetails>($"/api/clubs/{clubId}")).JoinRequests);
+        await ana.PostAsync($"/api/clubs/{clubId}/join-requests/{request.Id}/approve");
+        var biaId = (await bia.GetAsync<MeResponse>("/api/me")).PersonId!.Value;
+        var dayId = await ana.CreateAsync(
+            $"/api/championships/{championshipId}/game-days",
+            new { date = "2026-12-20", coachPersonId = people[0], absentPersonIds = new[] { people[3], people[4], people[5] } });
+        var url = $"/api/game-days/{dayId}";
+
+        // Um nome repetido recusa o pedido inteiro.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity,
+            (await ana.Http.PostAsJsonAsync($"{url}/entries", new { personIds = new[] { people[3], people[0] } })).StatusCode);
+        Assert.Equal(3, (await ana.GetAsync<GameDayDetails>(url)).Playing.Count);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await bia.Http.PostAsJsonAsync($"{url}/entries", new { personIds = new[] { people[3], people[4] } })).StatusCode);
+
+        await ana.PostAsync($"{url}/entries", new { personIds = new[] { people[4], people[3] } });
+        Assert.Equal(5, (await ana.GetAsync<GameDayDetails>(url)).Playing.Count);
+
+        // Nem o vice exclui.
+        await ana.PutAsync($"/api/clubs/{clubId}/members/{biaId}/vice-president", new { isVicePresident = true });
+        Assert.False((await bia.GetAsync<ChampionshipDetails>($"/api/championships/{championshipId}")).IsPresident);
+        Assert.Equal(HttpStatusCode.Forbidden, (await bia.Http.DeleteAsync(url)).StatusCode);
+
+        await ana.DeleteAsync(url);
+        Assert.Equal(HttpStatusCode.NotFound, (await ana.Http.GetAsync(url)).StatusCode);
+        Assert.Empty(await ana.GetAsync<List<GameDaySummary>>($"/api/championships/{championshipId}/game-days"));
     }
 
     [Fact]

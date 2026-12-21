@@ -133,6 +133,7 @@ export interface ChampionshipDetails {
   clubId: string
   clubName: string
   isBoard: boolean
+  isPresident: boolean
   myId: string
   settings: ChampionshipSettings
   allowsDraw: boolean
