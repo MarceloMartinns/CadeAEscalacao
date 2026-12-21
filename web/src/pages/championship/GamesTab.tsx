@@ -1,0 +1,109 @@
+import useMediaQuery from '@mui/material/useMediaQuery'
+import { Button, Chip, DatePicker, Link, Select, Typography } from '@tessera-ts/assets'
+import { DataTable, EmptyState, TemplateIcon, type DataTableColumn } from '@tessera-ts/templates'
+import { useState } from 'react'
+import { useNavigate } from 'react-router'
+import { api, useAction, useGet } from '../../api/client'
+import type { CreatedId, GameDaySummary } from '../../api/types'
+import { Async } from '../../components/Async'
+import { FormModal } from '../../components/FormModal'
+import { seasonIdOn } from '../../components/PlayerProfile'
+import { Section } from '../../components/Section'
+import { formatDate, formatLongDate, formatResult, toIsoDate } from '../../lib/format'
+import { gameStatusLabel } from '../../lib/labels'
+import type { ChampionshipTabProps } from './ChampionshipPage'
+import { GameVotingDrawer } from './GameVotingDrawer'
+
+const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
+
+/** Próxima data (a partir de hoje) que cai no dia do campeonato. */
+function nextMatchDate(matchDay: string) {
+  const date = new Date()
+  date.setHours(0, 0, 0, 0)
+  date.setDate(date.getDate() + ((WEEK.indexOf(matchDay) - date.getDay() + 7) % 7))
+  return date
+}
+
+export function GamesTab({ championship }: ChampionshipTabProps) {
+  const navigate = useNavigate()
+  const games = useGet<GameDaySummary[]>(`/api/championships/${championship.id}/game-days`)
+  const { run, pending } = useAction()
+  const [opening, setOpening] = useState(false)
+  const [voting, setVoting] = useState<GameDaySummary | null>(null)
+  const [date, setDate] = useState<Date | null>(() => nextMatchDate(championship.settings.matchDay))
+  const [absent, setAbsent] = useState<string[]>([])
+  const [chosenCoach, setChosenCoach] = useState<string | null>(null)
+  // No celular, professor e situação vão para as outras colunas: o botão precisa aparecer sem rolar para o lado.
+  const isNarrow = useMediaQuery('(max-width: 599px)')
+  const regulars = championship.roster.filter((p) => p.kind === 'Regular')
+
+  // O rodízio sugere o professor; quem avisou que não vai sai das opções.
+  const available = regulars.filter(({ person }) => !absent.includes(person.id))
+  const coachId = available.some(({ person }) => person.id === chosenCoach) ? chosenCoach : championship.rotation.find((id) => !absent.includes(id)) ?? null
+  const partner = available.find(({ person }) => person.id === championship.roster.find((p) => p.person.id === coachId)?.partnerId)
+
+  // Jogo fora da temporada não contaria na classificação; a API também recusa.
+  const isValidDate = date !== null && !Number.isNaN(date.getTime())
+  const isInSeason = isValidDate && championship.seasons.some((s) => s.startsOn <= toIsoDate(date) && toIsoDate(date) <= s.endsOn)
+  const periods = championship.seasons.map((s) => `${s.name} (${formatDate(s.startsOn)} a ${formatDate(s.endsOn)})`).join(', ')
+
+  const status = (game: GameDaySummary) => <Chip label={gameStatusLabel[game.status]} color={game.status === 'Finished' || game.status === 'Cancelled' ? 'neutral' : 'success'} />
+  const wideColumns: DataTableColumn<GameDaySummary>[] = [
+    { id: 'coach', header: 'Professor', minWidth: 130, value: (game) => game.coachName ?? '', render: (game) => game.coachName ?? '–' },
+    { id: 'status', header: 'Situação', width: 190, searchable: false, value: (game) => gameStatusLabel[game.status], render: status },
+  ]
+
+  return (
+    <Section title="Jogos" icon="calendar" actions={championship.isBoard && <Button disabled={regulars.length === 0} onClick={() => setOpening(true)}>Abrir lista de jogo</Button>}>
+      <Async query={games}>
+        {(list) => list.length === 0 ? <EmptyState icon={<TemplateIcon name="calendar" size="inherit" />} message="Nenhum jogo ainda" description={championship.isBoard && regulars.length === 0 ? 'Coloque mensalistas no elenco antes de abrir a primeira lista.' : undefined} /> : (
+          <DataTable
+            rows={list}
+            getRowId={(game) => game.id}
+            aria-label="Jogos"
+            search={!isNarrow && list.length > 8 ? { label: 'Buscar professor' } : false}
+            icon={false}
+            pagination={false}
+            columns={[
+              {
+                id: 'date', header: 'Data', rowHeader: true, minWidth: isNarrow ? 90 : 190, value: (game) => game.date, searchable: false,
+                render: (game) => (
+                  <>
+                    <Link href={`/jogos/${game.id}`} fontWeight={600}>{isNarrow ? formatDate(game.date) : formatLongDate(game.date)}</Link>
+                    {isNarrow && game.coachName && <Typography fontSize={13} textColor="text.secondary">{game.coachName}</Typography>}
+                  </>
+                ),
+              },
+              { id: 'score', header: 'Placar', align: 'center', width: isNarrow ? 64 : 130, searchable: false, sortable: false, render: (game) => <Typography component="span" fontSize={14} fontWeight={700}>{formatResult(game) ?? '–'}</Typography> },
+              ...(isNarrow ? [] : wideColumns),
+              {
+                id: 'players', header: isNarrow ? 'Votação' : 'Jogadores e votação', align: 'right', width: isNarrow ? 80 : 180, searchable: false, sortable: false,
+                render: (game) => game.status === 'Finished'
+                  ? <Button size="small" variant="outlined" aria-label={`Ver jogadores e votação, ${formatLongDate(game.date)}`} onClick={() => setVoting(game)}>{isNarrow ? 'Ver' : 'Ver jogadores'}</Button>
+                  : isNarrow ? status(game) : '–',
+              },
+            ]}
+          />
+        )}
+      </Async>
+      {voting && <GameVotingDrawer game={voting} scope={{ clubId: championship.clubId, championshipId: championship.id, seasonId: seasonIdOn(voting.date, championship) }} onClose={() => setVoting(null)} />}
+      {opening && (
+        <FormModal
+          title="Abrir lista de jogo" submitLabel="Abrir lista" pending={pending} disabled={!coachId || !isInSeason} onClose={() => setOpening(false)}
+          onSubmit={() => void run(async () => {
+            const { id } = await api.post<CreatedId>(`/api/championships/${championship.id}/game-days`, { date: toIsoDate(date!), coachPersonId: coachId, absentPersonIds: absent })
+            navigate(`/jogos/${id}`)
+          }, 'Lista aberta.')}
+        >
+          <Typography fontSize={14} textColor="text.secondary">Todos os mensalistas entram na lista. Quem não vai tira o próprio nome.</Typography>
+          <DatePicker
+            label="Data do jogo" required value={date} onChange={setDate} error={isValidDate && !isInSeason}
+            helperText={isValidDate && !isInSeason ? `Fora da temporada${periods && `: ${periods}`}. Para jogar nesta data, mude o fim da temporada ou crie outra na aba Configuração.` : undefined}
+          />
+          <Select label="Mensalistas que já avisaram que não vão" multiple searchable value={absent} onChange={setAbsent} options={regulars.map(({ person }) => ({ value: person.id, label: person.name }))} />
+          <Select label="Professor" required searchable value={coachId} onChange={setChosenCoach} options={available.map(({ person }) => ({ value: person.id, label: person.name }))} helperText={coachId ? partner ? `Dupla: ${partner.person.name}. Dá para trocar depois de abrir a lista.` : 'Sem dupla disponível. Indique uma depois de abrir a lista.' : undefined} />
+        </FormModal>
+      )}
+    </Section>
+  )
+}

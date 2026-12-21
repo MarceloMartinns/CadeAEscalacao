@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/CadeAEscalacao.Api/CadeAEscalacao.Api.csproj" />
+    <Project Path="src/CadeAEscalacao.Application/CadeAEscalacao.Application.csproj" />
+    <Project Path="src/CadeAEscalacao.Domain/CadeAEscalacao.Domain.csproj" />
+    <Project Path="src/CadeAEscalacao.Infrastructure/CadeAEscalacao.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/CadeAEscalacao.Api.Tests/CadeAEscalacao.Api.Tests.csproj" />
+    <Project Path="tests/CadeAEscalacao.Domain.Tests/CadeAEscalacao.Domain.Tests.csproj" />
+  </Folder>
+  <Folder Name="/tools/">
+    <Project Path="tools/CadeAEscalacao.Importer/CadeAEscalacao.Importer.csproj" />
+  </Folder>
+</Solution>
