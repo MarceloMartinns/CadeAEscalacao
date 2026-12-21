@@ -64,6 +64,8 @@ export function useAction() {
     setPending(true)
     try {
       await action()
+      // O que não está na tela é descartado: a próxima tela carrega de novo, sem mostrar antes o que já mudou.
+      client.removeQueries({ type: 'inactive' })
       await client.invalidateQueries()
       if (success) notify('success', success)
       return true
