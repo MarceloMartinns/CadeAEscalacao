@@ -14,9 +14,11 @@ public sealed record ChampionshipRequest(
     TimeOnly? StartTime,
     string? Location,
     ScoringRule Scoring,
-    SubstitutePolicy Substitutes)
+    SubstitutePolicy Substitutes,
+    TeamLook? TeamA = null,
+    TeamLook? TeamB = null)
 {
-    public ChampionshipSettings ToSettings() => new(Name, PlayersPerSide, MatchDay, StartTime, Location, Scoring, Substitutes);
+    public ChampionshipSettings ToSettings() => new(Name, PlayersPerSide, MatchDay, StartTime, Location, Scoring, Substitutes, TeamA, TeamB);
 }
 
 /// <param name="Season">Primeira temporada: define o início e o fim do campeonato.</param>
@@ -30,7 +32,8 @@ public sealed record RosterPlayerDto(
 
 public sealed record PairDto(Guid Id, Guid FirstId, Guid SecondId);
 
-public sealed record SeasonDto(Guid Id, string Name, DateOnly StartsOn, DateOnly EndsOn);
+/// <param name="HasStarted">Depois que começa, os critérios da classificação não mudam mais.</param>
+public sealed record SeasonDto(Guid Id, string Name, DateOnly StartsOn, DateOnly EndsOn, RankingRule Ranking, bool HasStarted);
 
 public sealed record ChampionshipDetails(
     Guid Id,
@@ -49,7 +52,8 @@ public sealed record ChampionshipDetails(
 
 public sealed record PlayerRequest(PlayerKind Kind, IReadOnlyList<Position> Positions, int? Rating);
 
-public sealed record SeasonRequest(string Name, DateOnly StartsOn, DateOnly EndsOn);
+/// <param name="Ranking">Nulo: na criação usa o padrão; na edição mantém o que está.</param>
+public sealed record SeasonRequest(string Name, DateOnly StartsOn, DateOnly EndsOn, RankingRule? Ranking = null);
 
 public sealed record RankingRow(
     int Place, PersonDto Person, bool IsSubstitute, int Points, int Games, int Wins, int Draws, int Losses,
@@ -64,7 +68,8 @@ public sealed record HistoryRow(PersonDto Person, int Points, IReadOnlyDictionar
 public sealed record ChampionshipHistory(IReadOnlyList<HistoryGame> Games, IReadOnlyList<HistoryRow> Rows);
 
 public sealed class ChampionshipService(
-    ClubAccess access, IChampionshipRepository championships, IGameDayRepository gameDays, IPersonRepository people, IUnitOfWork unitOfWork)
+    ClubAccess access, IChampionshipRepository championships, IGameDayRepository gameDays, IPersonRepository people, IImageStorage images, IUnitOfWork unitOfWork,
+    TimeProvider clock)
 {
     public async Task<IReadOnlyList<ChampionshipSummary>> ListAsync(Guid clubId, CancellationToken ct)
     {
@@ -82,14 +87,14 @@ public sealed class ChampionshipService(
         var championship = await championships.GetAsync(id, ct);
         var (club, me) = await access.MemberAsync(championship.ClubId, ct);
         var isBoard = club.IsBoard(me);
-        var names = await people.NamesAsync(championship.Roster.Select(p => p.PersonId), ct);
+        var names = await people.NamesAsync(championship.Roster.Select(p => p.PersonId), images, ct);
         var rules = ModalityRules.For(championship.Modality);
 
         return new ChampionshipDetails(
             championship.Id, club.Id, club.Name, isBoard, club.IsPresident(me), me,
             new ChampionshipRequest(
                 championship.Name, championship.Modality, championship.PlayersPerSide, championship.MatchDay, championship.StartTime,
-                championship.Location, championship.Scoring, championship.Substitutes),
+                championship.Location, championship.Scoring, championship.Substitutes, championship.TeamA, championship.TeamB),
             rules.AllowsDraw, rules.Positions,
             [
                 .. championship.Roster
@@ -99,14 +104,14 @@ public sealed class ChampionshipService(
             ],
             [.. championship.Pairs.Select(p => new PairDto(p.Id, p.FirstId, p.SecondId))],
             championship.CoachRotation,
-            [.. championship.Seasons.OrderByDescending(s => s.StartsOn).Select(s => new SeasonDto(s.Id, s.Name, s.StartsOn, s.EndsOn))]);
+            [.. championship.Seasons.OrderByDescending(s => s.StartsOn).Select(s => new SeasonDto(s.Id, s.Name, s.StartsOn, s.EndsOn, s.Ranking, s.HasStarted(clock.Today())))]);
     }
 
     public async Task<Guid> CreateAsync(Guid clubId, CreateChampionshipRequest request, CancellationToken ct)
     {
-        await access.BoardAsync(clubId, ct);
+        (await access.BoardAsync(clubId, ct)).Club.EnsurePlays(request.Settings.Modality);
         var championship = Championship.Create(clubId, request.Settings.Modality, request.Settings.ToSettings());
-        championship.AddSeason(request.Season.Name, request.Season.StartsOn, request.Season.EndsOn);
+        championship.AddSeason(request.Season.Name, request.Season.StartsOn, request.Season.EndsOn, request.Season.Ranking);
         championships.Add(championship);
         await unitOfWork.SaveAsync(ct);
         return championship.Id;
@@ -144,19 +149,17 @@ public sealed class ChampionshipService(
         ManageAsync(id, c => c.ReorderRotation(personIds), ct);
 
     public Task AddSeasonAsync(Guid id, SeasonRequest request, CancellationToken ct) =>
-        ManageAsync(id, c => c.AddSeason(request.Name, request.StartsOn, request.EndsOn), ct);
+        ManageAsync(id, c => c.AddSeason(request.Name, request.StartsOn, request.EndsOn, request.Ranking), ct);
 
     public Task UpdateSeasonAsync(Guid id, Guid seasonId, SeasonRequest request, CancellationToken ct) =>
-        ManageAsync(id, c => c.UpdateSeason(seasonId, request.Name, request.StartsOn, request.EndsOn), ct);
+        ManageAsync(id, c => c.UpdateSeason(seasonId, request.Name, request.StartsOn, request.EndsOn, request.Ranking, clock.Today()), ct);
 
     public Task RemoveSeasonAsync(Guid id, Guid seasonId, CancellationToken ct) => ManageAsync(id, c => c.RemoveSeason(seasonId), ct);
 
     /// <summary>Classificação de uma temporada, ou de todos os jogos quando ela não é informada.</summary>
     public async Task<IReadOnlyList<RankingRow>> RankingAsync(Guid id, Guid? seasonId, CancellationToken ct)
     {
-        var (championship, days) = await FinishedGamesAsync(id, seasonId, ct);
-        var lines = IndividualRanking.Calculate(championship.Scoring, days);
-        var names = await people.NamesAsync(lines.Select(l => l.PersonId), ct);
+        var (championship, days, lines, names) = await FinishedGamesAsync(id, seasonId, ct);
         return
         [
             .. lines.Select(l => new RankingRow(
@@ -168,10 +171,8 @@ public sealed class ChampionshipService(
     /// <summary>Pontos por jogo de uma temporada, ou de todos os jogos quando ela não é informada.</summary>
     public async Task<ChampionshipHistory> HistoryAsync(Guid id, Guid? seasonId, CancellationToken ct)
     {
-        var (championship, days) = await FinishedGamesAsync(id, seasonId, ct);
-        var lines = IndividualRanking.Calculate(championship.Scoring, days);
+        var (championship, days, lines, names) = await FinishedGamesAsync(id, seasonId, ct);
         var results = IndividualRanking.ResultsOf(days).ToLookup(r => r.PersonId);
-        var names = await people.NamesAsync(lines.Select(l => l.PersonId), ct);
         return new ChampionshipHistory(
             [.. days.Select(d => new HistoryGame(d.Id, d.Date))],
             [
@@ -180,18 +181,19 @@ public sealed class ChampionshipService(
             ]);
     }
 
-    private async Task<(Championship Championship, IReadOnlyList<GameDay> Days)> FinishedGamesAsync(Guid id, Guid? seasonId, CancellationToken ct)
+    /// <summary>Jogos encerrados e a classificação deles, com quem divide a posição em ordem alfabética.</summary>
+    private async Task<(Championship Championship, IReadOnlyList<GameDay> Days, IReadOnlyList<RankingLine> Lines, IReadOnlyDictionary<Guid, PersonDto> Names)> FinishedGamesAsync(Guid id, Guid? seasonId, CancellationToken ct)
     {
         var championship = await championships.GetAsync(id, ct);
         await access.MemberAsync(championship.ClubId, ct);
         var season = seasonId is null ? null
             : championship.Seasons.FirstOrDefault(s => s.Id == seasonId) ?? throw new NotFoundException("Temporada não encontrada.");
 
-        var days = await gameDays.ListByChampionshipsAsync([id], ct);
-        return (championship,
-        [
-            .. days.Where(d => d.Status == GameDayStatus.Finished && (season is null || season.Contains(d.Date))).OrderBy(d => d.Date),
-        ]);
+        var days = (await gameDays.ListByChampionshipsAsync([id], ct))
+            .Where(d => d.Status == GameDayStatus.Finished && (season is null || season.Contains(d.Date))).OrderBy(d => d.Date).ToList();
+        var lines = IndividualRanking.Calculate(championship.Scoring, championship.RankingFor(season, clock.Today()), days);
+        var names = await people.NamesAsync(lines.Select(l => l.PersonId), images, ct);
+        return (championship, days, [.. lines.OrderBy(l => l.Place).ThenBy(l => names[l.PersonId].Name)], names);
     }
 
     private async Task ManageAsync(Guid id, Action<Championship> change, CancellationToken ct)

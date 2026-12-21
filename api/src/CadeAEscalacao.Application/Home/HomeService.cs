@@ -1,5 +1,7 @@
 using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Common;
+using CadeAEscalacao.Domain.Common;
+using CadeAEscalacao.Domain.Friendlies;
 using CadeAEscalacao.Domain.GameDays;
 using CadeAEscalacao.Domain.Tournaments;
 
@@ -19,10 +21,18 @@ public sealed record HomeGame(
 public sealed record HomeChampionship(
     Guid Id, string Name, string ClubName, int? Place, int Points, int Games, decimal Performance, string? SeasonName);
 
+/// <summary>Próximo amistoso de um dos meus clubes.</summary>
+/// <param name="IsGoing">Minha resposta. Nula: ainda não respondi, e a tela avisa.</param>
+/// <param name="IsWaiting">Estou na lista, mas esperando vaga.</param>
+public sealed record HomeFriendly(
+    Guid Id, Guid ClubId, string ClubName, string OpponentName, Modality Modality, DateTimeOffset PlaysAt, string? Location,
+    FriendlyStatus Status, bool? IsGoing, bool IsWaiting, int GoingCount, int? MaxPlayers);
+
+/// <param name="Kind">JoinRequest, Invitation (campeonato), FriendlyInvitation ou ClubInvitation (convite para mim).</param>
 public sealed record HomeAlert(string Kind, Guid ClubId, string ClubName, Guid? TournamentId, string Text);
 
 public sealed record HomeResponse(
-    IReadOnlyList<HomeGame> Games, IReadOnlyList<HomeChampionship> Championships, IReadOnlyList<HomeAlert> Alerts);
+    IReadOnlyList<HomeGame> Games, IReadOnlyList<HomeFriendly> Friendlies, IReadOnlyList<HomeChampionship> Championships, IReadOnlyList<HomeAlert> Alerts);
 
 /// <summary>Resumo da tela inicial: próximos jogos, posição em cada campeonato e pendências da diretoria.</summary>
 public sealed class HomeService(
@@ -31,6 +41,7 @@ public sealed class HomeService(
     IChampionshipRepository championships,
     IGameDayRepository gameDays,
     ITournamentRepository tournaments,
+    IFriendlyRepository friendlies,
     TimeProvider clock)
 {
     public async Task<HomeResponse> GetAsync(CancellationToken ct)
@@ -58,13 +69,42 @@ public sealed class HomeService(
         var positions = mine.Select(c =>
         {
             var season = c.Seasons.FirstOrDefault(s => s.Contains(today));
-            var line = IndividualRanking.Calculate(c.Scoring, days[c.Id].Where(d => season is null || season.Contains(d.Date)))
+            var line = IndividualRanking.Calculate(c.Scoring, c.RankingFor(season, today), days[c.Id].Where(d => season is null || season.Contains(d.Date)))
                 .FirstOrDefault(l => l.PersonId == me);
             return new HomeChampionship(
                 c.Id, c.Name, myClubs[c.ClubId].Name, line?.Place, line?.Points ?? 0, line?.Games ?? 0, line?.Performance ?? 0, season?.Name);
         });
 
-        return new HomeResponse([.. games], [.. positions.OrderBy(c => c.Name)], await AlertsAsync(myClubs, me, ct));
+        var now = clock.GetUtcNow();
+        var upcoming = (await friendlies.ListByClubsAsync([.. myClubs.Keys], ct)).Where(f => f.IsOpen && f.PlaysAt > now).OrderBy(f => f.PlaysAt).ToList();
+        var opponents = (await clubs.ListAsync([.. upcoming.SelectMany(f => new[] { f.ClubId, f.OpponentClubId ?? f.ClubId }).Distinct()], ct))
+            .ToDictionary(c => c.Id, c => c.Name);
+        string OpponentOf(Friendly f, Guid clubId) =>
+            clubId != f.ClubId ? opponents[f.ClubId] : f.OpponentClubId is { } id ? opponents[id] : f.OpponentName!;
+
+        var friendlyCards =
+            from f in upcoming
+            from club in myClubs.Values
+            let answer = f.FindEntry(me)
+            // Quem é dos dois clubes e já joga por um não é chamado pelo outro.
+            where f.HasListFor(club.Id) && (answer is not { IsGoing: true } || answer.ClubId == club.Id)
+            let list = f.ListOf(club.Id)
+            select new HomeFriendly(
+                f.Id, club.Id, club.Name, OpponentOf(f, club.Id), f.Modality, f.PlaysAt, f.Location, f.Status,
+                answer?.ClubId == club.Id ? answer.IsGoing : null, list.Waiting.Contains(me), list.Going.Count, f.MaxPlayers);
+
+        var alerts = await AlertsAsync(myClubs, me, ct);
+        var invitations =
+            from f in upcoming
+            where f.Status == FriendlyStatus.Proposed && f.OpponentClubId is not null
+            join club in myClubs.Values on f.OpponentClubId equals club.Id
+            where club.IsBoard(me)
+            select new HomeAlert("FriendlyInvitation", club.Id, club.Name, null, $"{opponents[f.ClubId]} convidou o clube para um amistoso.");
+
+        var invitedTo = (await clubs.ListInvitingAsync(me, ct)).OrderBy(c => c.Name)
+            .Select(c => new HomeAlert("ClubInvitation", c.Id, c.Name, null, "Você foi convidado para entrar no clube."));
+
+        return new HomeResponse([.. games], [.. friendlyCards], [.. positions.OrderBy(c => c.Name)], [.. invitedTo, .. alerts, .. invitations]);
     }
 
     private async Task<IReadOnlyList<HomeAlert>> AlertsAsync(

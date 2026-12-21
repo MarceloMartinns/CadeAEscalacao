@@ -20,6 +20,7 @@ public static class DependencyInjection
         .AddScoped<ClubService>()
         .AddScoped<SkillService>()
         .AddScoped<TeamService>()
+        .AddScoped<FriendlyService>()
         .AddScoped<ChampionshipService>()
         .AddScoped<PlayerProfileService>()
         .AddScoped<GameDayService>()

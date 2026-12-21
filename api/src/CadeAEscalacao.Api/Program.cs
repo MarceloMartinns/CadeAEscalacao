@@ -5,6 +5,7 @@ using CadeAEscalacao.Api.Common;
 using CadeAEscalacao.Api.Endpoints;
 using CadeAEscalacao.Application;
 using CadeAEscalacao.Infrastructure;
+using CadeAEscalacao.Infrastructure.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -13,6 +14,7 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(connectionString);
+builder.Services.AddImageStorage(new SupabaseOptions(builder.Configuration["Supabase:Url"], builder.Configuration["Supabase:SecretKey"]));
 builder.Services.AddAppAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<AppExceptionHandler>();
@@ -56,6 +58,7 @@ var api = app.MapGroup("/api").RequireAuthorization().AddEndpointFilter<Validati
 api.MapProfileEndpoints();
 api.MapClubEndpoints();
 api.MapTeamEndpoints();
+api.MapFriendlyEndpoints();
 api.MapChampionshipEndpoints();
 api.MapGameDayEndpoints();
 api.MapTournamentEndpoints();

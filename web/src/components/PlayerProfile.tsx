@@ -1,9 +1,10 @@
-import { ButtonBase, Drawer } from '@tessera-ts/assets'
+import { ButtonBase } from '@tessera-ts/assets'
 import { useState, type ReactNode } from 'react'
 import { useGet } from '../api/client'
 import type { ChampionshipDetails, ClubDetails, GameEntry, Person, PersonSkills, SeasonProfiles } from '../api/types'
 import { Async } from './Async'
 import { Row } from './Section'
+import { SideDrawer } from './SideDrawer'
 import { SkillProfile } from './SkillProfile'
 
 /** Onde a ficha é vista: o campeonato define a modalidade e a temporada define a média dos jogos. */
@@ -31,7 +32,7 @@ export function PlayerProfile({ clubId, championshipId, seasonId, person, childr
     <Async query={club}>{({ skills }) => (
       <Async query={votes}>{(people) => (
         <Async query={season}>{(data) => (
-          <SkillProfile name={person.name} season={data} player={data.players.find((p) => p.person.id === person.id)} skills={skills} ratings={people.find((p) => p.person.id === person.id)?.skills}>{children}</SkillProfile>
+          <SkillProfile name={person.name} photoUrl={person.photoUrl} season={data} player={data.players.find((p) => p.person.id === person.id)} skills={skills} ratings={people.find((p) => p.person.id === person.id)?.skills}>{children}</SkillProfile>
         )}</Async>
       )}</Async>
     )}</Async>
@@ -40,7 +41,7 @@ export function PlayerProfile({ clubId, championshipId, seasonId, person, childr
 
 /** Ficha aberta por cima da tela, à direita. Monte só quando estiver aberta. */
 export function PlayerDrawer({ onClose, ...profile }: PlayerProfileProps & { onClose: () => void }) {
-  return <Drawer open anchor="right" width={420} title="Ficha do jogador" onClose={onClose}><PlayerProfile {...profile} /></Drawer>
+  return <SideDrawer title="Ficha do jogador" onClose={onClose}><PlayerProfile {...profile} /></SideDrawer>
 }
 
 /** Nome (ou outro conteúdo) que abre a ficha do jogador. */
@@ -61,7 +62,7 @@ export function PlayerRow({ entry, scope, end, children }: { entry: GameEntry; s
   const [isOpen, setIsOpen] = useState(false)
   return (
     <>
-      <Row person={nameOf(entry)} end={end} onOpen={entry.person ? () => setIsOpen(true) : undefined}>{children}</Row>
+      <Row person={entry.person ?? { name: nameOf(entry) }} end={end} onOpen={entry.person ? () => setIsOpen(true) : undefined}>{children}</Row>
       {isOpen && entry.person && <PlayerDrawer {...scope} person={entry.person} onClose={() => setIsOpen(false)} />}
     </>
   )

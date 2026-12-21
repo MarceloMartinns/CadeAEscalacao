@@ -106,7 +106,7 @@ public sealed class TournamentService(
 
     public async Task<Guid> CreateAsync(Guid clubId, TournamentRequest request, CancellationToken ct)
     {
-        await access.BoardAsync(clubId, ct);
+        (await access.BoardAsync(clubId, ct)).Club.EnsurePlays(request.Modality);
         var tournament = Tournament.Create(clubId, request.Modality, request.ToSettings(request.Modality));
         tournaments.Add(tournament);
         await unitOfWork.SaveAsync(ct);

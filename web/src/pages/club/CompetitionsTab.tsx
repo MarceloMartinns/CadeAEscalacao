@@ -59,13 +59,13 @@ export function CompetitionsTab({ club, isBoard }: ClubTabProps) {
       </Section>
       </Columns>
       {creating === 'individual' && (
-        <ChampionshipForm {...form} onCreate={(body) => void run(async () => {
+        <ChampionshipForm {...form} modalities={club.profile.modalities} onCreate={(body) => void run(async () => {
           const { id } = await api.post<CreatedId>(`/api/clubs/${club.id}/championships`, body)
           navigate(`/campeonatos/${id}?aba=elenco`)
         }, 'Campeonato criado. Agora monte o elenco.')} />
       )}
       {creating === 'team' && (
-        <TournamentForm {...form} onSubmit={(body) => void run(async () => {
+        <TournamentForm {...form} modalities={club.profile.modalities} onSubmit={(body) => void run(async () => {
           const { id } = await api.post<CreatedId>(`/api/clubs/${club.id}/tournaments`, body)
           navigate(`/torneios/${id}`)
         }, 'Campeonato criado. Agora inscreva as equipes.')} />

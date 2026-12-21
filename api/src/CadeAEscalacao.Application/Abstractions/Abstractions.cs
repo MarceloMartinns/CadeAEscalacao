@@ -1,3 +1,4 @@
+using CadeAEscalacao.Application.Common;
 using CadeAEscalacao.Domain.Championships;
 using CadeAEscalacao.Domain.Clubs;
 using CadeAEscalacao.Domain.Common;
@@ -39,13 +40,32 @@ public interface IRepository<T>
 public interface IPersonRepository : IRepository<Person>
 {
     Task<Person?> FindByUserAsync(Guid userId, CancellationToken ct);
+
+    /// <summary>Até 10 pessoas com conta: pelo e-mail exato ou por parte do apelido ou do nome.</summary>
+    Task<IReadOnlyList<Person>> SearchAccountsAsync(string text, CancellationToken ct);
 }
 
 public interface IClubRepository : IRepository<Club>
 {
     Task<IReadOnlyList<Club>> ListByMemberAsync(Guid personId, CancellationToken ct);
 
-    Task<IReadOnlyList<Club>> SearchAsync(string text, CancellationToken ct);
+    /// <summary>Clubes que convidaram a pessoa e esperam a resposta dela.</summary>
+    Task<IReadOnlyList<Club>> ListInvitingAsync(Guid personId, CancellationToken ct);
+
+    /// <summary>Clubes públicos e os da própria pessoa, pelo nome ou apelido.</summary>
+    Task<IReadOnlyList<Club>> SearchAsync(string text, Guid personId, CancellationToken ct);
+}
+
+/// <summary>Guarda fora do banco os escudos (<c>clubs/{id do clube}</c>) e as fotos (<c>users/{id da conta}</c>).</summary>
+public interface IImageStorage
+{
+    /// <summary>Endereço que o navegador usa para mostrar a imagem.</summary>
+    string? UrlOf(string path);
+
+    Task SaveAsync(string path, UploadedImage image, CancellationToken ct);
+
+    /// <summary>Se falhar, só registra: a imagem que sobra não aparece em lugar nenhum.</summary>
+    Task DeleteAsync(string path, CancellationToken ct);
 }
 
 public interface ISkillVoteRepository
@@ -83,6 +103,6 @@ public interface ITournamentRepository : IRepository<Tournament>
 
 public interface IFriendlyRepository : IRepository<Friendly>
 {
-    /// <summary>Amistosos em que um dos clubes é mandante ou adversário.</summary>
+    /// <summary>Amistosos que um dos clubes abriu ou em que é o adversário.</summary>
     Task<IReadOnlyList<Friendly>> ListByClubsAsync(IReadOnlyCollection<Guid> clubIds, CancellationToken ct);
 }

@@ -41,6 +41,7 @@ Segredos ficam nos User Secrets da API, nunca no repositório. Rode dentro de `a
 | Chave | Para quê |
 | --- | --- |
 | `ConnectionStrings:Default` | Banco PostgreSQL (obrigatória) |
+| `Supabase:Url` e `Supabase:SecretKey` | Escudos e fotos no Supabase Storage. Sem elas, o resto funciona e só o envio de imagem é recusado. Para salvar a chave sem mostrá-la, use `salvar-chave.ps1` |
 | `Google:ClientId` e `Google:ClientSecret` | Login com o Google. Sem elas, o botão não aparece |
 | `SiteUrl` | Endereço do site nos e-mails. Padrão: `http://localhost:5173` |
 

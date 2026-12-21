@@ -3,26 +3,60 @@ using CadeAEscalacao.Application.Common;
 using CadeAEscalacao.Domain.Clubs;
 using CadeAEscalacao.Domain.Common;
 using CadeAEscalacao.Domain.People;
+using FluentValidation;
 
 namespace CadeAEscalacao.Application.Clubs;
 
-public sealed record ClubSummary(Guid Id, string Name, int MemberCount, ClubRole? MyRole, bool HasPendingRequest);
+public sealed record ClubRequest(
+    string Name,
+    string Nickname,
+    IReadOnlyList<string> Colors,
+    string Country,
+    string? Region,
+    IReadOnlyList<Modality> Modalities,
+    bool IsPublic)
+{
+    public ClubProfile ToDomain() => new(Name, Nickname, Colors, Country, Region, Modalities, IsPublic);
+
+    public static ClubRequest From(Club club) => new(club.Name, club.Nickname, club.Colors, club.Country, club.Region, club.Modalities, club.IsPublic);
+}
+
+public sealed class ClubRequestValidator : AbstractValidator<ClubRequest>
+{
+    public ClubRequestValidator()
+    {
+        RuleFor(r => r.Name).NotEmpty().WithMessage("Informe o nome do clube.").MaximumLength(80);
+        RuleFor(r => r.Nickname).NotEmpty().WithMessage("Informe o apelido do clube.").MaximumLength(40);
+        RuleFor(r => r.Colors).NotEmpty().WithMessage("Escolha pelo menos uma cor.");
+        RuleFor(r => r.Country).NotEmpty().WithMessage("Informe o país.");
+        RuleFor(r => r.Region).MaximumLength(80);
+        RuleFor(r => r.Modalities).NotEmpty().WithMessage("Escolha pelo menos uma modalidade.");
+        RuleForEach(r => r.Modalities).IsInEnum();
+    }
+}
+
+public sealed record ClubSummary(Guid Id, ClubRequest Profile, string? CrestUrl, int MemberCount, ClubRole? MyRole, bool HasPendingRequest);
 
 public sealed record ClubMemberDto(PersonDto Person, ClubRole Role);
 
 public sealed record JoinRequestDto(Guid Id, PersonDto Person);
 
+public sealed record ClubInvitationDto(Guid Id, PersonDto Person);
+
 public sealed record SkillDto(Guid Id, string Name);
 
 /// <param name="JoinRequests">Só vem preenchido para a diretoria.</param>
+/// <param name="Invitations">Convites esperando resposta. Só vem preenchido para a diretoria.</param>
 public sealed record ClubDetails(
     Guid Id,
-    string Name,
+    ClubRequest Profile,
+    string? CrestUrl,
     Guid MyId,
     ClubRole MyRole,
     IReadOnlyList<ClubMemberDto> Members,
     IReadOnlyList<SkillDto> Skills,
-    IReadOnlyList<JoinRequestDto> JoinRequests);
+    IReadOnlyList<JoinRequestDto> JoinRequests,
+    IReadOnlyList<ClubInvitationDto> Invitations);
 
 public sealed class ClubService(
     ClubAccess access,
@@ -31,59 +65,76 @@ public sealed class ClubService(
     ITeamRepository teams,
     IChampionshipRepository championships,
     IGameDayRepository gameDays,
-    ITournamentRepository tournaments,
     IFriendlyRepository friendlies,
+    ITournamentRepository tournaments,
     ISkillVoteRepository votes,
+    IImageStorage images,
     IUnitOfWork unitOfWork)
 {
     public async Task<IReadOnlyList<ClubSummary>> ListMineAsync(CancellationToken ct)
     {
         var me = await access.MyIdAsync(ct);
-        return [.. (await clubs.ListByMemberAsync(me, ct)).Select(c => Summary(c, me)).OrderBy(c => c.Name)];
+        return [.. (await clubs.ListByMemberAsync(me, ct)).Select(c => Summary(c, me)).OrderBy(c => c.Profile.Name)];
     }
 
     public async Task<IReadOnlyList<ClubSummary>> SearchAsync(string text, CancellationToken ct)
     {
         var me = await access.MyIdAsync(ct);
-        return text.Trim().Length < 2 ? [] : [.. (await clubs.SearchAsync(text.Trim(), ct)).Select(c => Summary(c, me))];
+        return text.Trim().Length < 2 ? [] : [.. (await clubs.SearchAsync(text.Trim(), me, ct)).Select(c => Summary(c, me))];
     }
 
     public async Task<ClubDetails> GetAsync(Guid clubId, CancellationToken ct)
     {
         var (club, me) = await access.MemberAsync(clubId, ct);
         var requests = club.IsBoard(me) ? club.JoinRequests : [];
-        var names = await people.NamesAsync(club.Members.Select(m => m.PersonId).Concat(requests.Select(r => r.PersonId)), ct);
+        var invitations = club.IsBoard(me) ? club.Invitations : [];
+        var names = await people.NamesAsync(
+            club.Members.Select(m => m.PersonId).Concat(requests.Select(r => r.PersonId)).Concat(invitations.Select(i => i.PersonId)), images, ct);
         return new ClubDetails(
-            club.Id, club.Name, me, club.RoleOf(me)!.Value,
+            club.Id, ClubRequest.From(club), CrestUrl(club), me, club.RoleOf(me)!.Value,
             [.. club.Members.Select(m => new ClubMemberDto(names[m.PersonId], m.Role)).OrderByDescending(m => m.Role).ThenBy(m => m.Person.Name)],
             [.. club.Skills.Select(s => new SkillDto(s.Id, s.Name))],
-            [.. requests.Select(r => new JoinRequestDto(r.Id, names[r.PersonId]))]);
+            [.. requests.Select(r => new JoinRequestDto(r.Id, names[r.PersonId]))],
+            [.. invitations.Select(i => new ClubInvitationDto(i.Id, names[i.PersonId])).OrderBy(i => i.Person.Name)]);
     }
 
-    public async Task<Guid> CreateAsync(string name, CancellationToken ct)
+    public async Task<Guid> CreateAsync(ClubRequest request, CancellationToken ct)
     {
-        var club = Club.Create(name, await access.MyIdAsync(ct));
+        var club = Club.Create(request.ToDomain(), await access.MyIdAsync(ct));
         clubs.Add(club);
         await unitOfWork.SaveAsync(ct);
         return club.Id;
     }
 
-    public Task RenameAsync(Guid clubId, string name, CancellationToken ct) =>
-        AsBoardAsync(clubId, club => club.Rename(name), ct);
+    public Task UpdateAsync(Guid clubId, ClubRequest request, CancellationToken ct) =>
+        AsBoardAsync(clubId, club => club.UpdateProfile(request.ToDomain()), ct);
+
+    public async Task SetCrestAsync(Guid clubId, Stream image, CancellationToken ct)
+    {
+        var (club, _) = await access.BoardAsync(clubId, ct);
+        var crest = await UploadedImage.ReadAsync(image, ct);
+        // Nome novo a cada envio: o navegador nunca mostra o escudo antigo guardado.
+        var path = $"clubs/{club.Id}/{Guid.NewGuid():N}.{crest.Extension}";
+        await images.SaveAsync(path, crest, ct);
+        await ReplaceCrestAsync(club, path, ct);
+    }
+
+    public async Task RemoveCrestAsync(Guid clubId, CancellationToken ct) =>
+        await ReplaceCrestAsync((await access.BoardAsync(clubId, ct)).Club, null, ct);
 
     /// <summary>Exclui o clube com campeonatos, jogos e equipes. Bloqueado se houver disputa com outros clubes.</summary>
     public async Task DeleteAsync(Guid clubId, CancellationToken ct)
     {
         var (club, _) = await access.PresidentAsync(clubId, ct);
         var sharesTournament = (await tournaments.ListByClubsAsync([clubId], ct)).Count > 0;
-        var sharesFriendly = (await friendlies.ListByClubsAsync([clubId], ct)).Any(f => f.OpponentClubId is { } id && (id != clubId || f.ClubId != clubId));
+        var sharesFriendly = (await friendlies.ListByClubsAsync([clubId], ct)).Any(f => f.OpponentClubId is not null);
         if (sharesTournament || sharesFriendly)
         {
             throw new DomainException("O clube tem campeonatos por equipe ou amistosos com outros clubes e não pode ser excluído.");
         }
 
         clubs.Remove(club);
-        await unitOfWork.SaveAsync(ct);
+        await ReplaceCrestAsync(club, null, ct);
     }
 
     /// <summary>Cria alguém que joga mas ainda não tem conta.</summary>
@@ -93,11 +144,68 @@ public sealed class ClubService(
         var person = Person.CreateWithoutAccount(nickname);
         people.Add(person);
         club.AddMember(person.Id);
+        await JoinRostersAsync(clubId, person.Id, ct);
         await unitOfWork.SaveAsync(ct);
         return person.Id;
     }
 
-    /// <summary>Tira do clube, dos elencos e das equipes. O histórico de jogos continua.</summary>
+    /// <summary>Pessoas com conta que a diretoria pode convidar: fora do clube e sem convite.</summary>
+    public async Task<IReadOnlyList<PersonDto>> SearchPeopleAsync(Guid clubId, string text, CancellationToken ct)
+    {
+        var (club, _) = await access.BoardAsync(clubId, ct);
+        var wanted = text.Trim();
+        return wanted.Length < 2 ? [] :
+        [
+            .. (await people.SearchAccountsAsync(wanted, ct))
+                .Where(p => !club.IsMember(p.Id) && !club.IsInvited(p.Id))
+                .Select(p => PersonDto.From(p, images)),
+        ];
+    }
+
+    /// <summary>Convida alguém com conta. Devolve verdadeiro se a pessoa já tinha pedido para entrar e entrou na hora.</summary>
+    public async Task<bool> InviteAsync(Guid clubId, Guid personId, CancellationToken ct)
+    {
+        var (club, _) = await access.BoardAsync(clubId, ct);
+        if (!(await people.GetAsync(personId, ct)).HasAccount)
+        {
+            throw new DomainException("Só dá para convidar quem tem conta. Para os outros, adicione um jogador sem conta.");
+        }
+
+        var joined = club.Invite(personId);
+        if (joined)
+        {
+            await JoinRostersAsync(clubId, personId, ct);
+        }
+
+        await unitOfWork.SaveAsync(ct);
+        return joined;
+    }
+
+    public Task CancelInvitationAsync(Guid clubId, Guid invitationId, CancellationToken ct) =>
+        AsBoardAsync(clubId, club => club.CancelInvitation(invitationId), ct);
+
+    /// <summary>Quem foi convidado aceita ou recusa. Vale também para clube privado, que a pessoa ainda não vê.</summary>
+    public async Task AnswerInvitationAsync(Guid clubId, bool accept, CancellationToken ct)
+    {
+        var me = await access.MyIdAsync(ct);
+        var club = await clubs.GetAsync(clubId, ct);
+        if (accept)
+        {
+            club.AcceptInvitation(me);
+            await JoinRostersAsync(clubId, me, ct);
+        }
+        else
+        {
+            club.DeclineInvitation(me);
+        }
+
+        await unitOfWork.SaveAsync(ct);
+    }
+
+    /// <summary>
+    /// Tira do clube, dos elencos e das equipes. O histórico de jogos continua, e quem voltar ao clube
+    /// volta também aos elencos como estava.
+    /// </summary>
     public async Task RemoveMemberAsync(Guid clubId, Guid personId, CancellationToken ct)
     {
         var (club, me) = await access.MemberAsync(clubId, ct);
@@ -139,6 +247,9 @@ public sealed class ClubService(
             }
         }, ct);
 
+    public Task SetVicePresidentsAsync(Guid clubId, IReadOnlyCollection<Guid> personIds, CancellationToken ct) =>
+        AsPresidentAsync(clubId, club => club.SetVicePresidents(personIds), ct);
+
     public async Task TransferPresidencyAsync(Guid clubId, Guid personId, CancellationToken ct)
     {
         var (club, _) = await access.PresidentAsync(clubId, ct);
@@ -171,7 +282,9 @@ public sealed class ClubService(
         }
         else
         {
+            var personId = club.GetJoinRequest(requestId).PersonId;
             club.ApproveJoinRequest(requestId);
+            await JoinRostersAsync(clubId, personId, ct);
         }
 
         await unitOfWork.SaveAsync(ct);
@@ -186,10 +299,32 @@ public sealed class ClubService(
     public Task RemoveSkillAsync(Guid clubId, Guid skillId, CancellationToken ct) =>
         AsBoardAsync(clubId, club => club.RemoveSkill(skillId), ct);
 
-    private static ClubSummary Summary(Club club, Guid me) =>
-        new(club.Id, club.Name, club.Members.Count, club.RoleOf(me), club.JoinRequests.Any(r => r.PersonId == me));
+    private string? CrestUrl(Club club) => club.CrestPath is { } path ? images.UrlOf(path) : null;
+
+    /// <summary>Grava e só depois apaga a imagem anterior: se a gravação falhar, o clube continua com ela.</summary>
+    private async Task ReplaceCrestAsync(Club club, string? path, CancellationToken ct)
+    {
+        var previous = club.ChangeCrest(path);
+        await unitOfWork.SaveAsync(ct);
+        if (previous is not null)
+        {
+            await images.DeleteAsync(previous, ct);
+        }
+    }
+
+    private ClubSummary Summary(Club club, Guid me) =>
+        new(club.Id, ClubRequest.From(club), CrestUrl(club), club.Members.Count, club.RoleOf(me), club.JoinRequests.Any(r => r.PersonId == me));
 
     /// <summary>Registros sem conta pertencem a um só clube, então basta trocar a pessoa no que é dele.</summary>
+    /// <summary>Quem entra no clube entra também no elenco de cada campeonato dele.</summary>
+    private async Task JoinRostersAsync(Guid clubId, Guid personId, CancellationToken ct)
+    {
+        foreach (var championship in await championships.ListByClubsAsync([clubId], ct))
+        {
+            championship.Join(personId);
+        }
+    }
+
     private async Task MergeAsync(Club club, Guid guestId, Guid accountId, CancellationToken ct)
     {
         var guest = await people.GetAsync(guestId, ct);
@@ -213,6 +348,11 @@ public sealed class ClubService(
         foreach (var team in await teams.ListByClubAsync(club.Id, ct))
         {
             team.ReplacePerson(guestId, accountId);
+        }
+
+        foreach (var friendly in await friendlies.ListByClubsAsync([club.Id], ct))
+        {
+            friendly.ReplacePerson(guestId, accountId);
         }
 
         foreach (var vote in (await votes.ListByClubAsync(club.Id, ct)).Where(v => v.TargetId == guestId))

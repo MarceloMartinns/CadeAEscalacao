@@ -80,6 +80,7 @@ internal sealed class PersonConfiguration : IEntityTypeConfiguration<Person>
     {
         builder.IsAggregate("people");
         builder.Ignore(p => p.HasAccount);
+        builder.Ignore(p => p.HasProfile);
         builder.Property(p => p.Modalities).HasConversion(EnumList<Modality>.Converter, EnumList<Modality>.Comparer).HasDefaultValue(new List<Modality>());
         builder.Property(p => p.WeightKg).HasPrecision(5, 2);
         builder.HasIndex(p => p.UserId).IsUnique();
@@ -93,6 +94,7 @@ internal sealed class ClubConfiguration : IEntityTypeConfiguration<Club>
     {
         builder.IsAggregate("clubs");
         builder.Ignore(c => c.PresidentId);
+        builder.Property(c => c.Modalities).HasConversion(EnumList<Modality>.Converter, EnumList<Modality>.Comparer);
         builder.HasParts(c => c.Members, "club_members", "ClubId", m =>
         {
             m.HasIndex("ClubId", nameof(ClubMember.PersonId)).IsUnique();
@@ -103,6 +105,11 @@ internal sealed class ClubConfiguration : IEntityTypeConfiguration<Club>
         {
             r.HasIndex("ClubId", nameof(JoinRequest.PersonId)).IsUnique();
             r.RefersToPerson(nameof(JoinRequest.PersonId));
+        });
+        builder.HasParts(c => c.Invitations, "club_invitations", "ClubId", i =>
+        {
+            i.HasIndex("ClubId", nameof(MemberInvitation.PersonId)).IsUnique();
+            i.RefersToPerson(nameof(MemberInvitation.PersonId));
         });
     }
 }
@@ -149,18 +156,41 @@ internal sealed class ChampionshipConfiguration : IEntityTypeConfiguration<Champ
             s.Property(p => p.FixedFirst).HasColumnName("fixed_substitutes_first");
             s.Property(p => p.RecentGames).HasColumnName("recent_games");
         });
+        builder.ComplexProperty(c => c.TeamA, t =>
+        {
+            t.Property(p => p.Name).HasColumnName("team_a_name");
+            t.Property(p => p.Color).HasColumnName("team_a_color");
+        });
+        builder.ComplexProperty(c => c.TeamB, t =>
+        {
+            t.Property(p => p.Name).HasColumnName("team_b_name");
+            t.Property(p => p.Color).HasColumnName("team_b_color");
+        });
         builder.HasParts(c => c.Roster, "championship_players", "ChampionshipId", p =>
         {
             p.Property(x => x.Positions).HasConversion(EnumList<Position>.Converter, EnumList<Position>.Comparer);
             p.HasIndex("ChampionshipId", nameof(RosterPlayer.PersonId)).IsUnique();
             p.RefersToPerson(nameof(RosterPlayer.PersonId));
         });
+        builder.HasParts(c => c.FormerPlayers, "championship_former_players", "ChampionshipId", p =>
+        {
+            p.Property(x => x.Positions).HasConversion(EnumList<Position>.Converter, EnumList<Position>.Comparer);
+            p.HasIndex("ChampionshipId", nameof(FormerPlayer.PersonId)).IsUnique();
+            p.RefersToPerson(nameof(FormerPlayer.PersonId));
+        });
         builder.HasParts(c => c.Pairs, "championship_pairs", "ChampionshipId", p =>
         {
             p.RefersToPerson(nameof(PlayerPair.FirstId));
             p.RefersToPerson(nameof(PlayerPair.SecondId));
         });
-        builder.HasParts(c => c.Seasons, "championship_seasons", "ChampionshipId");
+        builder.HasParts(c => c.Seasons, "championship_seasons", "ChampionshipId", s =>
+        {
+            s.Ignore(x => x.Ranking);
+            // Os valores padrão preenchem as temporadas que já existiam.
+            s.Property(x => x.RankingCriteria).HasConversion(EnumList<RankingCriterion>.Converter, EnumList<RankingCriterion>.Comparer)
+                .HasDefaultValue(RankingRule.Default.Criteria.ToList());
+            s.Property(x => x.MinimumGames).HasDefaultValue(RankingRule.DefaultMinimumGames);
+        });
     }
 }
 
@@ -227,7 +257,11 @@ internal sealed class FriendlyConfiguration : IEntityTypeConfiguration<Friendly>
         builder.IsAggregate("friendlies");
         builder.HasOne<Club>().WithMany().HasForeignKey(f => f.ClubId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Club>().WithMany().HasForeignKey(f => f.OpponentClubId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<Team>().WithMany().HasForeignKey(f => f.TeamId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasOne<Team>().WithMany().HasForeignKey(f => f.OpponentTeamId).OnDelete(DeleteBehavior.Cascade);
+        builder.Ignore(f => f.IsOpen);
+        builder.HasParts(f => f.Entries, "friendly_entries", "FriendlyId", e =>
+        {
+            e.HasIndex("FriendlyId", nameof(FriendlyEntry.PersonId)).IsUnique();
+            e.RefersToPerson(nameof(FriendlyEntry.PersonId));
+        });
     }
 }

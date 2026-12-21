@@ -29,7 +29,7 @@ internal sealed record ImportPlan(
                 name => accounts.GetValueOrDefault(name) ?? Person.CreateWithoutAccount(name));
         PlayerKind KindOf(string name) => regulars.Contains(name) ? PlayerKind.Regular : PlayerKind.OccasionalSubstitute;
 
-        var club = Club.Create(config.Club, people[config.PresidentName].Id);
+        var club = Club.Create(new ClubProfile(config.Club, config.Club, ["#166534"], "BR", null, [config.Modality], IsPublic: true), people[config.PresidentName].Id);
         foreach (var (name, person) in people.Where(p => p.Key != config.PresidentName))
         {
             club.AddMember(person.Id);
@@ -75,7 +75,7 @@ internal sealed record ImportPlan(
     /// <summary>Mostra a classificação calculada pelo sistema e o que difere da planilha.</summary>
     public void Print(Sheet sheet)
     {
-        var ranking = IndividualRanking.Calculate(Championship.Scoring, GameDays);
+        var ranking = IndividualRanking.Calculate(Championship.Scoring, RankingRule.Default, GameDays);
         Console.WriteLine($"{Club.Name} / {Championship.Name}: {GameDays.Count} jogos, {Names.Count} pessoas, {GameDays.Count(d => d.ScoreA is not null)} placares");
         var vices = Club.Members.Where(m => m.Role == ClubRole.VicePresident).Select(m => Names[m.PersonId]).ToList();
         Console.WriteLine($"Presidente: {Names[Club.PresidentId]}. Vices: {(vices.Count == 0 ? "nenhum" : string.Join(", ", vices))}.");

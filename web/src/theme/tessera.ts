@@ -1,15 +1,10 @@
 import { createTesseraTheme, type ComponentDefaults } from '@tessera-ts/assets'
 import '@tessera-ts/templates'
-
-/** Verde do gramado. Texto branco sobre `main` e `dark` tem contraste AA. */
-export const green = { main: '#166534', dark: '#14532D', soft: '#DCFCE7', light: '#F0FDF4', border: '#86EFAC' }
-
-/** Cores dos dois times. Texto branco sobre as duas tem contraste AA. */
-export const sideColor = { A: '#166534', B: '#9A3412' } as const
+import { siteBrand, type Brand } from './brand'
 
 /** Fundo e texto de cada resultado nas tabelas. Todos com contraste AA. */
 export const outcomeColor = {
-  win: { backgroundColor: green.soft, textColor: green.dark },
+  win: { backgroundColor: siteBrand.soft, textColor: siteBrand.dark },
   draw: { backgroundColor: '#FEF3C7', textColor: '#713F12' },
   loss: { backgroundColor: '#FDE2E7', textColor: '#7F1D2D' },
 }
@@ -28,11 +23,9 @@ export const awardColor = { best: '#15803D', worst: '#C2410C' } as const
 export const seriesColors = ['#257DE0', '#F47230', '#00B894', '#F2A600', '#EE7FAC', '#6A4CE2']
 export const otherColor = '#8A968E'
 
-export const surface = { page: '#EDF2EE', soft: '#F6F9F7', line: '#DDE5DF', text: '#14231A', muted: '#4B5F52' }
-
-export const theme = createTesseraTheme({
+export const createTheme = ({ main, dark, border, surface }: Brand) => createTesseraTheme({
   palette: {
-    primary: { main: green.main, dark: green.dark, light: green.border },
+    primary: { main, dark, light: border },
     secondary: { main: '#9A3412' },
     text: { primary: surface.text, secondary: surface.muted },
   },
@@ -44,14 +37,14 @@ export const theme = createTesseraTheme({
 })
 
 /** Visual comum dos componentes do Tessera. Prop na tela só quando ela for diferente. */
-export const defaults: ComponentDefaults = {
+export const createDefaults = ({ main, dark, soft, light, surface, night }: Brand): ComponentDefaults => ({
   button: { borderRadius: 8, fontWeight: 600 },
   textField: { fullWidth: true, passwordToggle: true },
   select: { fullWidth: true },
   numberField: { fullWidth: true },
   datePicker: { fullWidth: true },
+  colorPicker: { fullWidth: true, showRgb: true, swatchColumns: 9 },
   card: { variant: 'outlined', borderRadius: 12, borderColor: surface.line },
-  modal: { borderRadius: 12, headerStyle: { padding: '12px 24px 0', minHeight: 0 }, contentStyle: { padding: '4px 24px 20px' } },
   tabs: {
     variant: 'scrollable',
     indicator: false,
@@ -62,32 +55,32 @@ export const defaults: ComponentDefaults = {
     fontWeight: 600,
     textColor: surface.muted,
     hover: { backgroundColor: surface.page, textColor: surface.text },
-    selected: { backgroundColor: green.main, textColor: '#FFFFFF' },
+    selected: { backgroundColor: main, textColor: '#FFFFFF' },
   },
   chip: { uppercase: false, size: 'small' },
   chart: { barRadius: 2 },
   // Anéis escuros alternados e a linha clara por cima, como nos jogos de futebol.
-  radarChart: { bandColors: ['#14231A', '#2F4638'], gridColor: 'rgba(255, 255, 255, .16)', colors: ['#4ADE80'], fillOpacity: 0.35, showMarks: true, fontWeight: 700 },
+  radarChart: { bandColors: [night.base, night.band], gridColor: 'rgba(255, 255, 255, .16)', colors: [night.line], fillOpacity: 0.35, showMarks: true, fontWeight: 700 },
   // Faixas das notas de 1 a 5.
   attributeList: { ranges: [{ from: 0, color: '#DC2626' }, { from: 3, color: '#A16207' }, { from: 4, color: '#15803D' }], trackColor: surface.page, barThickness: 8, labelColor: 'text.primary' },
   table: { size: 'small', dividers: 'rows', dividerColor: surface.line },
   historyTable: {
     monthUppercase: true,
-    header: { backgroundColor: surface.text, borderColor: '#2F4638' },
-    yearStyle: { backgroundColor: green.dark, fontSize: 16 },
-    monthStyle: { backgroundColor: green.main },
-    dayStyle: { backgroundColor: '#0F2A1B' },
-    totalStyle: { backgroundColor: green.light, textColor: green.dark },
+    header: { backgroundColor: night.base, borderColor: night.band },
+    yearStyle: { backgroundColor: dark, fontSize: 16 },
+    monthStyle: { backgroundColor: main },
+    dayStyle: { backgroundColor: night.day },
+    totalStyle: { backgroundColor: light, textColor: dark },
     maxHeight: 'max(420px, calc(100vh - 140px))',
     table: { dividerColor: surface.line },
   },
   list: {
     itemRadius: 8,
-    hover: { backgroundColor: green.soft },
-    selected: { backgroundColor: green.main, textColor: '#FFFFFF' },
+    hover: { backgroundColor: soft },
+    selected: { backgroundColor: main, textColor: '#FFFFFF' },
   },
-  avatar: { backgroundColor: green.soft, textColor: green.dark, fontWeight: 700 },
+  avatar: { backgroundColor: soft, textColor: dark, fontWeight: 700 },
   alert: { borderRadius: 12 },
-  emptyState: { iconBackground: green.soft, iconColor: green.main, padding: '16px' },
-  dateBadge: { backgroundColor: green.soft, textColor: green.dark, borderRadius: 10 },
-}
+  emptyState: { iconBackground: soft, iconColor: main, padding: '16px' },
+  dateBadge: { backgroundColor: soft, textColor: dark, borderRadius: 10 },
+})

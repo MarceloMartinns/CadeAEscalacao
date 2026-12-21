@@ -34,6 +34,7 @@ public sealed class PlayerProfileService(
     IGameDayRepository gameDays,
     IGameBallotRepository ballots,
     IPersonRepository people,
+    IImageStorage images,
     TimeProvider clock)
 {
     /// <summary>Ficha do elenco e de quem já jogou. Sem a temporada, vale a atual ou, fora de temporada, a mais recente.</summary>
@@ -66,7 +67,7 @@ public sealed class PlayerProfileService(
                 var player = championship.FindPlayer(person.Id);
                 var games = averages[person.Id].ToList();
                 return new PlayerProfile(
-                    PersonDto.From(person), player?.Kind, player?.Positions ?? [],
+                    PersonDto.From(person, images), player?.Kind, player?.Positions ?? [],
                     person.AgeOn(today), person.WeightKg, person.HeightCm, usesFeet ? person.PreferredFoot : null, person.PreferredHand,
                     games.Count == 0 ? null : Math.Round(games.Average(), 1, MidpointRounding.AwayFromZero), games.Count);
             }),

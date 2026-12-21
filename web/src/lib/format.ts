@@ -18,10 +18,12 @@ export const formatPercent = (value: number) => `${value.toLocaleString('pt-BR',
 
 export const formatSigned = (value: number) => (value > 0 ? `+${value}` : String(value).replace('-', '−'))
 
-/** Placar do jogo; jogos antigos importados podem ter só o saldo. */
-export function formatResult(game: { scoreA: number | null; scoreB: number | null; difference: number | null }) {
+/** Placar do jogo; jogos antigos importados podem ter só o saldo, e aí aparece o nome de quem ganhou. */
+export function formatResult(
+  game: { scoreA: number | null; scoreB: number | null; difference: number | null }, teams: Record<'A' | 'B', { name: string }>,
+) {
   if (game.scoreA !== null && game.scoreB !== null) return `${game.scoreA} x ${game.scoreB}`
   if (game.difference === null) return null
   if (game.difference === 0) return 'Empate'
-  return `Time ${game.difference > 0 ? 'A' : 'B'} por ${Math.abs(game.difference)}`
+  return `${teams[game.difference > 0 ? 'A' : 'B'].name} por ${Math.abs(game.difference)}`
 }

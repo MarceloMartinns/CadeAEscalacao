@@ -11,6 +11,14 @@ internal static class Guard
         return text;
     }
 
+    /// <summary>Cor em hexadecimal (#RRGGBB), devolvida em maiúsculas.</summary>
+    public static string Color(string? color)
+    {
+        Ensure(
+            color is { Length: 7 } && color[0] == '#' && color.Skip(1).All(char.IsAsciiHexDigit), "Cor inválida. Use o formato #RRGGBB.");
+        return color!.ToUpperInvariant();
+    }
+
     public static void Ensure(bool condition, string message)
     {
         if (!condition)

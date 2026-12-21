@@ -8,6 +8,7 @@ import { Async } from '../../components/Async'
 import { PlayerButton } from '../../components/PlayerProfile'
 import { Section } from '../../components/Section'
 import { formatDate, formatPercent, formatSigned } from '../../lib/format'
+import { describeRanking, rankingOf } from '../../lib/ranking'
 import type { ChampionshipTabProps } from './ChampionshipPage'
 import { Podium } from './Podium'
 import { RecentResults, RecentResultsLegend } from './RecentResults'
@@ -23,7 +24,7 @@ export function RankingTab({ championship }: ChampionshipTabProps) {
     <Section
       title="Classificação"
       icon="trophy"
-      description="Desempate: mais jogos, saldo e vitória mais recente. Clique em um nome para ver a ficha."
+      description={`Critérios, em ordem: ${describeRanking(rankingOf(championship.seasons, seasonId), championship.settings.modality)}. Quem empata em todos divide a posição. Clique em um nome para ver a ficha.`}
       actions={filter}
     >
       <Async query={query}>

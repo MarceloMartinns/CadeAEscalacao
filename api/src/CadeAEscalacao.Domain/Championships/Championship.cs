@@ -11,6 +11,7 @@ public sealed class Championship : AggregateRoot
     private readonly List<RosterPlayer> _roster = [];
     private readonly List<PlayerPair> _pairs = [];
     private readonly List<Season> _seasons = [];
+    private readonly List<FormerPlayer> _formerPlayers = [];
 
     private Championship(Guid clubId, Modality modality)
     {
@@ -36,11 +37,18 @@ public sealed class Championship : AggregateRoot
 
     public SubstitutePolicy Substitutes { get; private set; } = new(SubstituteOrder.SignUp);
 
+    public TeamLook TeamA { get; private set; } = new();
+
+    public TeamLook TeamB { get; private set; } = new();
+
     public IReadOnlyList<RosterPlayer> Roster => _roster;
 
     public IReadOnlyList<PlayerPair> Pairs => _pairs;
 
     public IReadOnlyList<Season> Seasons => _seasons;
+
+    /// <summary>Quem já esteve no elenco e saiu, com os dados de quando saiu.</summary>
+    public IReadOnlyList<FormerPlayer> FormerPlayers => _formerPlayers;
 
     /// <summary>Vagas por jogo, somando os dois times.</summary>
     public int Capacity => PlayersPerSide * 2;
@@ -63,6 +71,11 @@ public sealed class Championship : AggregateRoot
         Guard.InRange(settings.PlayersPerSide, 2, 22, "Jogadores por time");
         Guard.InRange(settings.Substitutes.RecentGames, 1, 100, "Jogos considerados");
         settings.Scoring.EnsureValid();
+        var teamA = (settings.TeamA ?? new()).Normalized();
+        var teamB = (settings.TeamB ?? new()).Normalized();
+        Guard.Ensure(
+            teamA.Name is null || !teamA.Name.Equals(teamB.Name, StringComparison.CurrentCultureIgnoreCase), "Os times precisam ter nomes diferentes.");
+        Guard.Ensure(teamA.Color is null || teamA.Color != teamB.Color, "Os times precisam ter cores diferentes.");
 
         Name = Guard.Text(settings.Name, "Nome do campeonato");
         PlayersPerSide = settings.PlayersPerSide;
@@ -71,6 +84,7 @@ public sealed class Championship : AggregateRoot
         Location = settings.Location;
         Scoring = settings.Scoring;
         Substitutes = settings.Substitutes;
+        (TeamA, TeamB) = (teamA, teamB);
     }
 
     public RosterPlayer? FindPlayer(Guid personId) => _roster.Find(p => p.PersonId == personId);
@@ -78,10 +92,18 @@ public sealed class Championship : AggregateRoot
     public RosterPlayer GetPlayer(Guid personId) =>
         FindPlayer(personId) ?? throw new DomainException("Esta pessoa não está no elenco do campeonato.");
 
+    /// <summary>Põe no elenco. Quem já tinha saído volta com as posições e a nota de antes.</summary>
     public void AddPlayer(Guid personId, PlayerKind kind)
     {
         Guard.Ensure(FindPlayer(personId) is null, "Esta pessoa já está no elenco.");
         var player = new RosterPlayer(personId, kind);
+        if (_formerPlayers.Find(f => f.PersonId == personId) is { } former)
+        {
+            player.Positions = [.. former.Positions];
+            player.Rating = former.Rating;
+            _formerPlayers.Remove(former);
+        }
+
         _roster.Add(player);
         SyncRotation(player);
     }
@@ -101,11 +123,32 @@ public sealed class Championship : AggregateRoot
         SyncRotation(player);
     }
 
-    /// <summary>Tira do elenco e desfaz a dupla. Os jogos já disputados continuam no histórico.</summary>
+    /// <summary>
+    /// Tira do elenco e desfaz a dupla. Os jogos já disputados continuam no histórico,
+    /// e tipo, posições e nota ficam guardados para a pessoa voltar como estava.
+    /// </summary>
     public void RemovePlayer(Guid personId)
     {
-        _roster.Remove(GetPlayer(personId));
+        var player = GetPlayer(personId);
+        _roster.Remove(player);
         _pairs.RemoveAll(p => p.Contains(personId));
+        _formerPlayers.RemoveAll(f => f.PersonId == personId);
+        _formerPlayers.Add(new FormerPlayer(personId, player.Kind) { Positions = [.. player.Positions], Rating = player.Rating });
+    }
+
+    /// <summary>
+    /// Quem entra no clube entra também no elenco: quem já tinha saído volta como estava,
+    /// e quem é novo entra como suplente esporádico. Devolve verdadeiro se entrou.
+    /// </summary>
+    public bool Join(Guid personId)
+    {
+        if (FindPlayer(personId) is not null)
+        {
+            return false;
+        }
+
+        AddPlayer(personId, _formerPlayers.Find(f => f.PersonId == personId)?.Kind ?? PlayerKind.OccasionalSubstitute);
+        return true;
     }
 
     public Guid? PartnerOf(Guid personId) => _pairs.Find(p => p.Contains(personId))?.PartnerOf(personId);
@@ -152,17 +195,23 @@ public sealed class Championship : AggregateRoot
         }
     }
 
-    public void AddSeason(string name, DateOnly startsOn, DateOnly endsOn)
+    /// <summary>Critérios da temporada ou, somando todos os jogos, os da última que começou.</summary>
+    public RankingRule RankingFor(Season? season, DateOnly today) =>
+        (season ?? _seasons.Where(s => s.HasStarted(today)).MaxBy(s => s.StartsOn))?.Ranking ?? RankingRule.Default;
+
+    /// <param name="ranking">Nulo: critérios padrão.</param>
+    public void AddSeason(string name, DateOnly startsOn, DateOnly endsOn, RankingRule? ranking = null)
     {
         EnsurePeriod(startsOn, endsOn, _seasons);
-        _seasons.Add(new Season(Guard.Text(name, "Nome da temporada"), startsOn, endsOn));
+        _seasons.Add(new Season(Guard.Text(name, "Nome da temporada"), startsOn, endsOn, (ranking ?? RankingRule.Default).Normalized()));
     }
 
-    public void UpdateSeason(Guid seasonId, string name, DateOnly startsOn, DateOnly endsOn)
+    /// <param name="ranking">Nulo: mantém os critérios. Só mudam antes de a temporada começar.</param>
+    public void UpdateSeason(Guid seasonId, string name, DateOnly startsOn, DateOnly endsOn, RankingRule? ranking, DateOnly today)
     {
         var season = _seasons.Find(s => s.Id == seasonId) ?? throw new DomainException("Temporada não encontrada.");
         EnsurePeriod(startsOn, endsOn, _seasons.Where(s => s != season));
-        season.Update(Guard.Text(name, "Nome da temporada"), startsOn, endsOn);
+        season.Update(Guard.Text(name, "Nome da temporada"), startsOn, endsOn, ranking, today);
     }
 
     public void RemoveSeason(Guid seasonId) => _seasons.RemoveAll(s => s.Id == seasonId);
@@ -170,6 +219,19 @@ public sealed class Championship : AggregateRoot
     /// <summary>Troca o registro sem conta pelo da pessoa cadastrada.</summary>
     public void ReplacePerson(Guid fromId, Guid toId)
     {
+        if (_formerPlayers.Find(f => f.PersonId == fromId) is { } former)
+        {
+            // Se a pessoa cadastrada já tem os próprios dados, os do registro sem conta são descartados.
+            if (FindPlayer(toId) is null && !_formerPlayers.Exists(f => f.PersonId == toId))
+            {
+                former.PersonId = toId;
+            }
+            else
+            {
+                _formerPlayers.Remove(former);
+            }
+        }
+
         if (FindPlayer(fromId) is not { } player)
         {
             return;

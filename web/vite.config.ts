@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig } from 'vitest/config'
 
 /**
  * O Tessera vem do repositório ao lado, por link local: `dedupe` garante uma única cópia de
@@ -16,5 +16,15 @@ export default defineConfig({
     strictPort: true,
     proxy: { '/api': 'http://localhost:5144' },
     fs: { allow: ['.', '../../tessera/packages', '../../tessera/node_modules'] },
+  },
+  test: {
+    environment: 'jsdom',
+    include: ['src/**/*.test.{ts,tsx}'],
+    setupFiles: ['src/test/setup.ts'],
+    // Só o que vem do repositório do Tessera passa pelo Vite, para usar a nossa cópia do React e do MUI. O resto o Node carrega direto, mais rápido.
+    server: { deps: { inline: [/[\\/]tessera[\\/]/] } },
+    // Guarda o Tessera já convertido entre uma execução e outra.
+    fsModuleCache: true,
+    testTimeout: 20_000,
   },
 })

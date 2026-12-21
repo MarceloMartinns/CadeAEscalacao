@@ -7,6 +7,7 @@ import type {
 export const modalityLabel: Record<Modality, string> = {
   Football11: 'Futebol 11', Football7: 'Futebol 7', Futsal: 'Futsal', Volleyball: 'Vôlei', Basketball: 'Basquete',
 }
+export const modalityOptions = (modalities: Modality[]) => modalities.map((value) => ({ value, label: modalityLabel[value] }))
 export const defaultPlayers: Record<Modality, number> = { Football11: 11, Football7: 7, Futsal: 5, Volleyball: 6, Basketball: 5 }
 /** O que o placar conta em cada modalidade. */
 export const scoreUnit: Record<Modality, string> = {
@@ -38,6 +39,9 @@ export const invitationLabel: Record<InvitationStatus, string> = { Pending: 'Con
 export const friendlyStatusLabel: Record<FriendlyStatus, string> = {
   Proposed: 'Aguardando resposta', Scheduled: 'Marcado', Declined: 'Recusado', Finished: 'Encerrado', Cancelled: 'Cancelado',
 }
+/** Quantos vão: "8 de 14 vagas" ou, com a lista livre, "8 confirmados". */
+export const spotsText = (going: number, max: number | null) =>
+  max !== null ? `${going} de ${max} vagas` : going === 0 ? 'Ninguém na lista' : `${going} ${going === 1 ? 'confirmado' : 'confirmados'}`
 export const positionLabel: Record<Position, string> = {
   Goalkeeper: 'Goleiro', CenterBack: 'Zagueiro', FullBack: 'Lateral', DefensiveMidfielder: 'Volante', Midfielder: 'Meia',
   Winger: 'Ponta', Forward: 'Atacante', Fixo: 'Fixo', Ala: 'Ala', Pivo: 'Pivô',

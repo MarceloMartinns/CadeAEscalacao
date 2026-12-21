@@ -72,6 +72,16 @@ Peer dependencies que o `web/` precisa ter: `react` e `react-dom` 19, `@mui/mate
   Tessera (Alert, AlertBanner).
 - Testes com xUnit.
 
+## Testes
+
+- Toda função nova e todo ajuste em funcionalidade existente vêm com teste, no back, no front ou
+  nos dois, conforme o que a mudança afeta. Avalie caso a caso; se não precisar de teste, diga o motivo.
+- Correção de bug vem com um teste que falha sem a correção.
+- Back: xUnit em `api/tests/` (regras em Domain.Tests, fluxos e permissões em Api.Tests).
+- Front: Vitest e Testing Library, em `*.test.ts(x)` ao lado do código. A API falsa e os dados
+  fictícios ficam em `web/src/test/`.
+- Rode os testes afetados antes de dar a tarefa como pronta.
+
 ## Convenções
 
 - Identificadores de código em inglês; comentários, JSDoc e XML docs em português.
@@ -86,6 +96,7 @@ Peer dependencies que o `web/` precisa ter: `react` e `react-dom` 19, `@mui/mate
 # front
 cd web; pnpm dev
 cd web; pnpm build
+cd web; pnpm test
 # back
 cd api; dotnet run
 cd api; dotnet test

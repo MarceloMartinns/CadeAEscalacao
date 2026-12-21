@@ -230,6 +230,34 @@ public sealed class GameDayTests
     }
 
     [Fact]
+    public void Reschedule_ChangesOnlyTheDate_InsideTheSeason()
+    {
+        var (championship, _) = ThreeASide();
+        var day = Open(championship, Date, []);
+        day.CloseList(championship, NoHistory);
+        AssignEvenly(day);
+        var sides = day.Entries.Select(e => e.Side).ToList();
+
+        day.Reschedule(championship, new DateOnly(2026, 12, 27));
+
+        Assert.Equal(new DateOnly(2026, 12, 27), day.Date);
+        Assert.Equal(GameDayStatus.WaitingPartnerChoice, day.Status);
+        Assert.Equal(sides, day.Entries.Select(e => e.Side));
+        Assert.Throws<DomainException>(() => day.Reschedule(championship, new DateOnly(2027, 2, 1)));
+        Assert.Equal(new DateOnly(2026, 12, 27), day.Date);
+    }
+
+    [Fact]
+    public void Reschedule_CancelledGame_Throws()
+    {
+        var (championship, _) = ThreeASide();
+        var day = Open(championship, Date, []);
+        day.Cancel();
+
+        Assert.Throws<DomainException>(() => day.Reschedule(championship, new DateOnly(2026, 12, 27)));
+    }
+
+    [Fact]
     public void AssignSides_WithTheLineupReady_KeepsCoachAndPartnerWhereTheyAre()
     {
         var (championship, regulars) = ThreeASide();
@@ -319,7 +347,7 @@ public sealed class GameDayTests
         day.RegisterResult(championship.Modality, 4, 2);
 
         Assert.Equal(6, day.Entries.Count(e => e.IsPlaying));
-        Assert.Equal(5, IndividualRanking.Calculate(championship.Scoring, [day]).Count);
+        Assert.Equal(5, IndividualRanking.Calculate(championship.Scoring, RankingRule.Default, [day]).Count);
     }
 
     [Fact]
@@ -334,17 +362,88 @@ public sealed class GameDayTests
         Assert.Throws<DomainException>(() => day.RegisterResult(Modality.Volleyball, 2, 2));
     }
 
+    /// <summary>Jogos em que o primeiro da lista vence o segundo, o terceiro vence o quarto e assim por diante.</summary>
+    private static IReadOnlyList<RankingLine> RankBy(RankingRule rule, params GameDay[] days) =>
+        IndividualRanking.Calculate(ScoringRule.Default, rule, days);
+
     [Fact]
-    public void Ranking_BreaksTiesByGamesThenDifferenceThenLastWin()
+    public void Ranking_FullTie_SharesThePlace_AndTheNextOneSkips()
+    {
+        var (championship, regulars) = ThreeASide();
+        var (a, b, c, d) = (regulars[0], regulars[1], regulars[2], regulars[3]);
+        // a e c vencem; b e d perdem pelo mesmo saldo.
+        var ranking = RankBy(RankingRule.Default, Finished(championship, Date, a, b, c, d));
+
+        Assert.Equal([1, 1, 3, 3], ranking.Select(l => l.Place));
+        Assert.Equivalent(new[] { a, c }, ranking.Take(2).Select(l => l.PersonId), strict: true);
+    }
+
+    [Fact]
+    public void Ranking_FollowsTheOrderOfTheCriteria()
+    {
+        var (championship, regulars) = ThreeASide();
+        var (a, b, c) = (regulars[0], regulars[1], regulars[2]);
+        // a: 2 vitórias em 4 jogos. b: 1 vitória em 3. c: 1 vitória em 1.
+        GameDay[] days =
+        [
+            Finished(championship, Date, a, b),
+            Finished(championship, Date.AddDays(7), a, b),
+            Finished(championship, Date.AddDays(14), b, a),
+            Finished(championship, Date.AddDays(21), c, a),
+        ];
+        Guid[] OrderBy(int minimumGames, params RankingCriterion[] criteria) => [.. RankBy(new(criteria, minimumGames), days).Select(l => l.PersonId)];
+
+        Assert.Equal([a, b, c], OrderBy(5, RankingCriterion.Points, RankingCriterion.Games));
+        Assert.Equal([a, c, b], OrderBy(5, RankingCriterion.Points, RankingCriterion.Losses));
+        Assert.Equal([c, b, a], OrderBy(5, RankingCriterion.LastWin));
+        Assert.Equal([c, a, b], OrderBy(1, RankingCriterion.Performance));
+        // Com o mínimo, os 100% de um jogo só não lideram.
+        Assert.Equal([a, b, c], OrderBy(3, RankingCriterion.Performance));
+    }
+
+    [Fact]
+    public void Season_RankingRule_ChangesOnlyBeforeItStarts()
+    {
+        var (championship, _) = ThreeASide();
+        var (start, end) = (new DateOnly(2027, 2, 1), new DateOnly(2027, 6, 30));
+        championship.AddSeason("2027", start, end);
+        var season = championship.Seasons.Single(s => s.StartsOn == start);
+        Assert.Equal(RankingRule.Default, season.Ranking);
+        var rule = new RankingRule([RankingCriterion.Performance, RankingCriterion.Points], 8);
+        void Update(DateOnly today, RankingRule? ranking, DateOnly? startsOn = null) =>
+            championship.UpdateSeason(season.Id, "2027", startsOn ?? start, end, ranking, today);
+
+        Update(start.AddDays(-1), rule);
+        Assert.Equal(rule, season.Ranking);
+
+        // No dia em que começa, já não muda. Nome e fim continuam editáveis, e empurrar o início não destrava.
+        Assert.Throws<DomainException>(() => Update(start, RankingRule.Default));
+        Assert.Throws<DomainException>(() => Update(start, rule with { MinimumGames = 3 }));
+        Assert.Throws<DomainException>(() => Update(start, null, start.AddDays(10)));
+        Update(start, new([.. rule.Criteria], 8));
+        Update(start, null);
+        Assert.Equal(rule, season.Ranking);
+    }
+
+    [Fact]
+    public void Season_InvalidRankingRule_Throws()
+    {
+        var (championship, _) = ThreeASide();
+        void Add(RankingRule rule) => championship.AddSeason("2027", new DateOnly(2027, 2, 1), new DateOnly(2027, 6, 30), rule);
+
+        Assert.Throws<DomainException>(() => Add(new([])));
+        Assert.Throws<DomainException>(() => Add(new([RankingCriterion.Points, RankingCriterion.Points])));
+        Assert.Throws<DomainException>(() => Add(new([RankingCriterion.Performance], 0)));
+    }
+
+    [Fact]
+    public void Ranking_LastWin_BreaksTheTie_WhenChosen()
     {
         var (championship, regulars) = ThreeASide();
         var (a, b, c, d) = (regulars[0], regulars[1], regulars[2], regulars[3]);
         // a e d empatam em pontos, jogos e saldo, mas d venceu por último. c tem os mesmos pontos com menos jogos.
-        var ranking = IndividualRanking.Calculate(ScoringRule.Default,
-        [
-            Finished(championship, Date, a, b, c, d),
-            Finished(championship, Date.AddDays(7), d, a),
-        ]);
+        GameDay[] days = [Finished(championship, Date, a, b, c, d), Finished(championship, Date.AddDays(7), d, a)];
+        var ranking = RankBy(new([.. RankingRule.Default.Criteria, RankingCriterion.LastWin]), days);
 
         Assert.Equal([d, a, c, b], ranking.Select(l => l.PersonId));
         Assert.Equal(50m, ranking[0].Performance);
@@ -356,7 +455,7 @@ public sealed class GameDayTests
         var (championship, regulars) = ThreeASide();
         var (a, b) = (regulars[0], regulars[1]);
         // Primeiro da lista vence. O jogo mais antigo fica de fora, mesmo com os jogos fora de ordem.
-        var ranking = IndividualRanking.Calculate(ScoringRule.Default,
+        var ranking = IndividualRanking.Calculate(ScoringRule.Default, RankingRule.Default,
         [
             Finished(championship, Date.AddDays(35), b, a),
             Finished(championship, Date, b, a),
@@ -375,7 +474,7 @@ public sealed class GameDayTests
         var (championship, regulars) = ThreeASide();
         var (a, b, c) = (regulars[0], regulars[1], regulars[2]);
         // c só venceu o primeiro jogo, que já saiu dos cinco últimos, e perdeu o terceiro.
-        var ranking = IndividualRanking.Calculate(ScoringRule.Default,
+        var ranking = IndividualRanking.Calculate(ScoringRule.Default, RankingRule.Default,
         [
             Finished(championship, Date, c, b),
             Finished(championship, Date.AddDays(7), a, b),
@@ -449,7 +548,7 @@ public sealed class GameDayTests
         var (championship, regulars) = ThreeASide();
         var day = GameDay.Import(championship, Date, [new ImportedPlayer(regulars[0], PlayerKind.Regular, Side.A)], null, 0, null);
 
-        var line = Assert.Single(IndividualRanking.Calculate(ScoringRule.Default, [day]));
+        var line = Assert.Single(IndividualRanking.Calculate(ScoringRule.Default, RankingRule.Default, [day]));
 
         Assert.Equal(GameOutcome.Draw, Assert.Single(line.RecentResults).Outcome);
     }

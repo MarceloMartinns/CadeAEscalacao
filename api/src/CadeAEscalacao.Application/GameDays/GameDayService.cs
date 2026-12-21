@@ -15,7 +15,9 @@ public sealed record GameDaySummary(
 public sealed record GameEntryDto(
     Guid Id, PersonDto? Person, PlayerKind? Kind, Side? Side, int RecentGames, IReadOnlyList<Position> Positions, int? Rating);
 
-public sealed record GameDayPermissions(bool IsBoard, bool CanSetPartner, bool CanAssignSides, bool CanChooseSide, bool CanSignUp, Guid? MyEntryId);
+/// <param name="CanManageList">Colocar e tirar qualquer nome e reabrir a lista: o professor do jogo e a diretoria.</param>
+public sealed record GameDayPermissions(
+    bool IsBoard, bool CanManageList, bool CanSetPartner, bool CanAssignSides, bool CanChooseSide, bool CanSignUp, Guid? MyEntryId);
 
 public sealed record GameDayDetails(
     Guid Id,
@@ -26,6 +28,8 @@ public sealed record GameDayDetails(
     GameDayStatus Status,
     int Capacity,
     bool AllowsDraw,
+    TeamLook TeamA,
+    TeamLook TeamB,
     IReadOnlyList<GameEntryDto> Playing,
     IReadOnlyList<GameEntryDto> Waiting,
     IReadOnlyList<GameEntryDto> Out,
@@ -37,7 +41,7 @@ public sealed record GameDayDetails(
     GameDayPermissions Permissions);
 
 public sealed class GameDayService(
-    ClubAccess access, IChampionshipRepository championships, IGameDayRepository gameDays, IPersonRepository people, IUnitOfWork unitOfWork)
+    ClubAccess access, IChampionshipRepository championships, IGameDayRepository gameDays, IPersonRepository people, IImageStorage images, IUnitOfWork unitOfWork)
 {
     public async Task<IReadOnlyList<GameDaySummary>> ListAsync(Guid championshipId, CancellationToken ct)
     {
@@ -45,7 +49,7 @@ public sealed class GameDayService(
         await access.MemberAsync(championship.ClubId, ct);
         var days = await gameDays.ListByChampionshipsAsync([championshipId], ct);
         Guid? CoachOf(GameDay day) => day.Entries.FirstOrDefault(e => e.Id == day.CoachEntryId)?.PersonId;
-        var names = await people.NamesAsync(days.Select(CoachOf).OfType<Guid>(), ct);
+        var names = await people.NamesAsync(days.Select(CoachOf).OfType<Guid>(), images, ct);
         return
         [
             .. days.OrderByDescending(d => d.Date).Select(d => new GameDaySummary(
@@ -59,7 +63,7 @@ public sealed class GameDayService(
         var (day, championship, club, me) = context;
         var recent = await RecentAsync(day, championship, ct);
         var spots = day.Allocate(championship.Substitutes, recent);
-        var names = await people.NamesAsync(day.Entries.Select(e => e.PersonId).OfType<Guid>(), ct);
+        var names = await people.NamesAsync(day.Entries.Select(e => e.PersonId).OfType<Guid>(), images, ct);
         var isBoard = club.IsBoard(me);
         var myEntry = day.FindByPerson(me);
 
@@ -73,11 +77,13 @@ public sealed class GameDayService(
 
         return new GameDayDetails(
             day.Id, championship.Id, championship.Name, club.Id, day.Date, day.Status, day.Capacity,
-            ModalityRules.For(championship.Modality).AllowsDraw,
+            ModalityRules.For(championship.Modality).AllowsDraw, championship.TeamA, championship.TeamB,
             [.. spots.Playing.Select(Dto)], [.. spots.Waiting.Select(Dto)], [.. day.Entries.Where(e => e.IsOut).Select(Dto)],
             day.CoachEntryId, day.PartnerEntryId, day.ScoreA, day.ScoreB, day.Difference,
             new GameDayPermissions(
                 isBoard,
+                CanManageList: CanActAs(context, day.CoachEntryId)
+                    && day.Status is GameDayStatus.ListOpen or GameDayStatus.Drafting or GameDayStatus.WaitingPartnerChoice,
                 CanSetPartner: CanActAs(context, day.CoachEntryId) && day.CoachEntryId is not null
                     && day.Status is GameDayStatus.ListOpen or GameDayStatus.Drafting or GameDayStatus.WaitingPartnerChoice,
                 CanAssignSides: CanActAs(context, day.CoachEntryId) && day.PartnerEntryId is not null
@@ -92,20 +98,24 @@ public sealed class GameDayService(
     {
         var championship = await championships.GetAsync(championshipId, ct);
         await access.BoardAsync(championship.ClubId, ct);
-        var days = await gameDays.ListByChampionshipsAsync([championshipId], ct);
-        if (days.Any(d => d.Date == date && d.Status != GameDayStatus.Cancelled))
-        {
-            throw new DomainException("Já existe um jogo nesta data.");
-        }
-
+        await EnsureFreeDateAsync(championshipId, date, null, ct);
         var day = GameDay.Open(championship, date, absentIds.ToHashSet(), coachId);
         gameDays.Add(day);
         await unitOfWork.SaveAsync(ct);
         return day.Id;
     }
 
+    public async Task RescheduleAsync(Guid id, DateOnly date, CancellationToken ct)
+    {
+        var context = await LoadAsync(id, ct);
+        EnsureBoard(context);
+        context.Day.Reschedule(context.Championship, date);
+        await EnsureFreeDateAsync(context.Championship.Id, date, id, ct);
+        await unitOfWork.SaveAsync(ct);
+    }
+
     /// <summary>
-    /// Cada pessoa coloca o próprio nome; a diretoria coloca o de qualquer pessoa do elenco, várias de uma vez.
+    /// Cada pessoa coloca o próprio nome; o professor e a diretoria colocam o de qualquer pessoa do elenco, várias de uma vez.
     /// Os nomes entram na ordem recebida, que vale para a suplência. Se um for recusado, nenhum entra.
     /// </summary>
     /// <param name="personIds">Nulo ou vazio: a própria pessoa.</param>
@@ -114,7 +124,7 @@ public sealed class GameDayService(
         IReadOnlyList<Guid> names = personIds is { Count: > 0 } ? personIds : [c.Me];
         if (names.Any(personId => personId != c.Me))
         {
-            EnsureBoard(c);
+            EnsureManagesList(c);
         }
 
         foreach (var personId in names)
@@ -127,13 +137,17 @@ public sealed class GameDayService(
     {
         if (c.Day.GetEntry(entryId).PersonId != c.Me)
         {
-            EnsureBoard(c);
+            EnsureManagesList(c);
         }
 
         c.Day.Withdraw(entryId);
     }, ct);
 
-    public Task AddHiredGoalkeeperAsync(Guid id, CancellationToken ct) => AsBoardAsync(id, c => c.Day.AddHiredGoalkeeper(), ct);
+    public Task AddHiredGoalkeeperAsync(Guid id, CancellationToken ct) => ChangeAsync(id, c =>
+    {
+        EnsureManagesList(c);
+        c.Day.AddHiredGoalkeeper();
+    }, ct);
 
     public async Task CloseListAsync(Guid id, CancellationToken ct)
     {
@@ -143,7 +157,11 @@ public sealed class GameDayService(
         await unitOfWork.SaveAsync(ct);
     }
 
-    public Task ReopenListAsync(Guid id, CancellationToken ct) => AsBoardAsync(id, c => c.Day.ReopenList(), ct);
+    public Task ReopenListAsync(Guid id, CancellationToken ct) => ChangeAsync(id, c =>
+    {
+        EnsureManagesList(c);
+        c.Day.ReopenList();
+    }, ct);
 
     public Task SetCoachAsync(Guid id, Guid entryId, CancellationToken ct) =>
         AsBoardAsync(id, c => c.Day.SetCoach(c.Championship, entryId), ct);
@@ -215,7 +233,20 @@ public sealed class GameDayService(
         }
     }
 
+    private static void EnsureManagesList(Context c) =>
+        EnsureActsAs(c, c.Day.CoachEntryId, "Só o professor do jogo ou a diretoria pode mexer nos nomes da lista.");
+
     private static void EnsureBoard(Context c) => EnsureActsAs(c, null, "Só o presidente e os vices podem fazer isso.");
+
+    /// <param name="exceptId">Jogo que está mudando de data.</param>
+    private async Task EnsureFreeDateAsync(Guid championshipId, DateOnly date, Guid? exceptId, CancellationToken ct)
+    {
+        var days = await gameDays.ListByChampionshipsAsync([championshipId], ct);
+        if (days.Any(d => d.Id != exceptId && d.Date == date && d.Status != GameDayStatus.Cancelled))
+        {
+            throw new DomainException("Já existe um jogo nesta data.");
+        }
+    }
 
     private async Task<Context> LoadAsync(Guid id, CancellationToken ct)
     {

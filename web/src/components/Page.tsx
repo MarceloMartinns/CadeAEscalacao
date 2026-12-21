@@ -5,19 +5,22 @@ import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
 import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
-import { useEffect, type ReactNode } from 'react'
+import { useContext, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { api, useAction, useGet } from '../api/client'
 import type { ClubSummary, Me } from '../api/types'
-import { surface } from '../theme/tessera'
+import { BrandContext } from '../theme/brand'
+import { ClubAvatar } from './ClubAvatar'
 import { PageHero } from './PageHero'
 
-/** `clubId` marca o clube no menu quando a tela é de algo dele. */
+/** `clubId` marca o clube no menu e pinta a tela com as cores dele. */
 interface PageProps {
   title: string
   subtitle?: ReactNode
   /** Desenho antes do título: um ícone ou o avatar do clube. */
   icon?: TemplateIconName | 'club'
+  /** Escudo, com `icon="club"`. Sem ele, aparecem as iniciais. */
+  crestUrl?: string | null
   /** Etiquetas ao lado do título (situação do jogo, cargo no clube). */
   badges?: ReactNode
   /** Ação principal da tela. */
@@ -28,6 +31,7 @@ interface PageProps {
 }
 
 const BRAND = 'Cadê a escalação?'
+const CLUB_SCREENS = /^\/(clubes\/.|campeonatos\/|jogos\/|torneios\/)/
 const icon = (name: TemplateIconName) => <TemplateIcon name={name} size="small" />
 
 /** Casca das telas internas: menu lateral com os clubes da pessoa, topo com o gramado e conteúdo. */
@@ -38,12 +42,20 @@ export function Page({ title, clubId, children, ...hero }: PageProps) {
   const { run } = useAction()
   const isWide = useMediaQuery(useTheme().breakpoints.up('lg'), { noSsr: true })
   const me = useGet<Me>('/api/me').data
-  const clubs = useGet<ClubSummary[]>('/api/clubs').data ?? []
+  const clubs = useGet<ClubSummary[]>('/api/clubs').data
+  const { brand: { surface }, setColors } = useContext(BrandContext)
   const userName = me?.profile?.nickname ?? me?.profile?.firstName ?? 'Conta'
 
   useEffect(() => {
     document.title = `${title} · ${BRAND}`
   }, [title])
+
+  // Antes de pintar a tela, para ela não aparecer com as cores erradas. Enquanto não se sabe o clube, as cores ficam como estão.
+  const isLoading = CLUB_SCREENS.test(pathname) && (!clubId || !clubs)
+  const colors = clubs?.find((club) => club.id === clubId)?.profile.colors ?? null
+  useLayoutEffect(() => {
+    if (!isLoading) setColors(colors)
+  }, [isLoading, colors, setColors])
 
   async function signOut() {
     if (await run(() => api.post('/api/auth/logout'))) {
@@ -56,10 +68,10 @@ export function Page({ title, clubId, children, ...hero }: PageProps) {
     { id: '/', primary: 'Início', icon: icon('home'), href: '/' },
     { id: '/clubes', primary: 'Clubes', icon: icon('search'), href: '/clubes' },
     { id: '/perfil', primary: 'Meu cadastro', icon: icon('person'), href: '/perfil' },
-    ...clubs.map((club) => ({
+    ...(clubs ?? []).map((club) => ({
       id: `/clubes/${club.id}`,
-      primary: club.name,
-      icon: <Avatar name={club.name} size={28} variant="rounded" fontSize={12} decorative />,
+      primary: club.profile.nickname,
+      icon: <ClubAvatar club={club} size={28} />,
       href: `/clubes/${club.id}`,
       group: 'Meus clubes',
     })),
@@ -77,7 +89,7 @@ export function Page({ title, clubId, children, ...hero }: PageProps) {
       sideMenu={{ items, selectedId: clubId ? `/clubes/${clubId}` : pathname }}
       sideMenuFooter={(
         <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', p: 1.25, borderRadius: 3, bgcolor: surface.soft, border: `1px solid ${surface.line}` }}>
-          <Avatar name={userName} size={36} decorative />
+          <Avatar name={userName} src={me?.photoUrl ?? undefined} size={36} decorative />
           <Box sx={{ flex: 1, minWidth: 0, '& a': { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }}>
             <Link href="/perfil" underline="hover" fontWeight={600} textColor="text.primary">{userName}</Link>
           </Box>

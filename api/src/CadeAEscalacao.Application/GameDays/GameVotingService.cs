@@ -47,6 +47,7 @@ public sealed class GameVotingService(
     IGameDayRepository gameDays,
     IGameBallotRepository ballots,
     IPersonRepository people,
+    IImageStorage images,
     IUnitOfWork unitOfWork,
     TimeProvider clock)
 {
@@ -58,7 +59,7 @@ public sealed class GameVotingService(
         var isOpen = IsOpen(day, closesOn);
         var canVote = isOpen && myEntryId is not null;
         var playing = day.Entries.Where(e => e.IsPlaying).ToList();
-        var names = await people.NamesAsync(playing.Select(e => e.PersonId).OfType<Guid>(), ct);
+        var names = await people.NamesAsync(playing.Select(e => e.PersonId).OfType<Guid>(), images, ct);
 
         var scores = all.SelectMany(b => b.Scores).ToLookup(s => s.EntryId, s => s.Score);
         var best = all.Select(b => b.BestEntryId).OfType<Guid>().CountBy(id => id).ToDictionary();
@@ -124,7 +125,7 @@ public sealed class GameVotingService(
             Best: GameBallot.MostVoted(byGame[day.Id], b => b.BestEntryId),
             Worst: GameBallot.MostVoted(byGame[day.Id], b => b.WorstEntryId))).Where(r => r.Best.Votes + r.Worst.Votes > 0).ToList();
         var names = await people.NamesAsync(
-            results.SelectMany(r => r.Best.EntryIds.Concat(r.Worst.EntryIds).Select(id => r.Day.GetEntry(id).PersonId)).OfType<Guid>(), ct);
+            results.SelectMany(r => r.Best.EntryIds.Concat(r.Worst.EntryIds).Select(id => r.Day.GetEntry(id).PersonId)).OfType<Guid>(), images, ct);
 
         Award AwardOf(GameDay day, (IReadOnlyList<Guid> EntryIds, int Votes) top) => new(
             [.. top.EntryIds.Select(id => day.GetEntry(id).PersonId is { } personId ? names[personId] : null).OrderBy(p => p?.Name)], top.Votes);

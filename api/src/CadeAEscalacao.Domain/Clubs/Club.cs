@@ -44,6 +44,31 @@ public sealed class JoinRequest
     public Guid PersonId { get; internal set; }
 }
 
+/// <summary>Convite da diretoria para alguém com conta entrar no clube. A pessoa aceita ou recusa.</summary>
+public sealed class MemberInvitation
+{
+    internal MemberInvitation(Guid personId) => PersonId = personId;
+
+    public Guid Id { get; private init; } = Guid.CreateVersion7();
+
+    public Guid PersonId { get; private init; }
+}
+
+/// <summary>Dados que a diretoria informa sobre o clube.</summary>
+/// <param name="Colors">De uma a três cores (#RRGGBB). A primeira é a principal: ela pinta as telas do clube.</param>
+/// <param name="Country">País no código ISO de duas letras (BR).</param>
+/// <param name="Region">Estado ou região, opcional.</param>
+/// <param name="Modalities">O que o clube joga. Campeonatos e equipes novos usam só estas.</param>
+/// <param name="IsPublic">O clube público aparece na busca; o privado, só para os membros dele.</param>
+public sealed record ClubProfile(
+    string Name,
+    string Nickname,
+    IReadOnlyList<string> Colors,
+    string Country,
+    string? Region,
+    IReadOnlyList<Modality> Modalities,
+    bool IsPublic);
+
 /// <summary>
 /// Clube: um presidente, vários vices e os membros. O presidente e os vices formam a diretoria.
 /// Só o presidente mexe no poder: elege e remove vices e passa a presidência.
@@ -55,10 +80,29 @@ public sealed class Club : AggregateRoot
     private readonly List<ClubMember> _members = [];
     private readonly List<ClubSkill> _skills = [];
     private readonly List<JoinRequest> _joinRequests = [];
+    private readonly List<MemberInvitation> _invitations = [];
 
-    private Club(string name) => Name = name;
+    private Club()
+    {
+    }
 
-    public string Name { get; private set; }
+    public string Name { get; private set; } = "";
+
+    /// <summary>Nome curto, usado onde há pouco espaço.</summary>
+    public string Nickname { get; private set; } = "";
+
+    public List<string> Colors { get; private set; } = [];
+
+    public string Country { get; private set; } = "";
+
+    public string? Region { get; private set; }
+
+    public List<Modality> Modalities { get; private set; } = [];
+
+    public bool IsPublic { get; private set; }
+
+    /// <summary>Onde está a imagem do escudo no armazenamento. Sem escudo, é nulo.</summary>
+    public string? CrestPath { get; private set; }
 
     public IReadOnlyList<ClubMember> Members => _members;
 
@@ -66,11 +110,14 @@ public sealed class Club : AggregateRoot
 
     public IReadOnlyList<JoinRequest> JoinRequests => _joinRequests;
 
+    public IReadOnlyList<MemberInvitation> Invitations => _invitations;
+
     public Guid PresidentId => _members.Single(m => m.Role == ClubRole.President).PersonId;
 
-    public static Club Create(string name, Guid presidentId)
+    public static Club Create(ClubProfile profile, Guid presidentId)
     {
-        var club = new Club(Guard.Text(name, "Nome do clube"));
+        var club = new Club();
+        club.UpdateProfile(profile);
         club._members.Add(new ClubMember(presidentId, ClubRole.President));
         club._skills.AddRange(DefaultSkills.Select(skill => new ClubSkill(skill)));
         return club;
@@ -84,13 +131,38 @@ public sealed class Club : AggregateRoot
 
     public bool IsBoard(Guid personId) => RoleOf(personId) is ClubRole.President or ClubRole.VicePresident;
 
-    public void Rename(string name) => Name = Guard.Text(name, "Nome do clube");
+    public void UpdateProfile(ClubProfile profile)
+    {
+        Guard.Ensure(profile.Colors.Count is >= 1 and <= 3, "Escolha de uma a três cores.");
+        Guard.Ensure(profile.Country is { Length: 2 } country && country.All(char.IsAsciiLetterUpper), "País inválido.");
+        Guard.Ensure(profile.Modalities.Count > 0, "Escolha pelo menos uma modalidade.");
+
+        Name = Guard.Text(profile.Name, "Nome do clube");
+        Nickname = Guard.Text(profile.Nickname, "Apelido do clube", 40);
+        Colors = [.. profile.Colors.Select(Guard.Color).Distinct()];
+        Country = profile.Country;
+        Region = string.IsNullOrWhiteSpace(profile.Region) ? null : Guard.Text(profile.Region, "Estado ou região");
+        Modalities = [.. profile.Modalities.Distinct().Order()];
+        IsPublic = profile.IsPublic;
+    }
+
+    /// <summary>Troca ou tira o escudo. Devolve o anterior, para a imagem dele ser apagada.</summary>
+    public string? ChangeCrest(string? path)
+    {
+        var previous = CrestPath;
+        CrestPath = path;
+        return previous;
+    }
+
+    public void EnsurePlays(Modality modality) =>
+        Guard.Ensure(Modalities.Contains(modality), "O clube não joga esta modalidade. Inclua-a nos dados do clube.");
 
     public void AddMember(Guid personId)
     {
         Guard.Ensure(!IsMember(personId), "Esta pessoa já é membro do clube.");
         _members.Add(new ClubMember(personId, ClubRole.Member));
         _joinRequests.RemoveAll(r => r.PersonId == personId);
+        _invitations.RemoveAll(i => i.PersonId == personId);
     }
 
     public void RemoveMember(Guid personId)
@@ -112,6 +184,16 @@ public sealed class Club : AggregateRoot
         var member = Get(personId);
         Guard.Ensure(member.Role == ClubRole.VicePresident, "Esta pessoa não é vice-presidente.");
         member.Role = ClubRole.Member;
+    }
+
+    /// <summary>Define todos os vices de uma vez: quem está na lista vira vice, e os outros deixam de ser.</summary>
+    public void SetVicePresidents(IReadOnlyCollection<Guid> personIds)
+    {
+        Guard.Ensure(personIds.All(id => Get(id).Role != ClubRole.President), "O presidente não pode ser vice ao mesmo tempo.");
+        foreach (var member in _members.Where(m => m.Role != ClubRole.President))
+        {
+            member.Role = personIds.Contains(member.PersonId) ? ClubRole.VicePresident : ClubRole.Member;
+        }
     }
 
     /// <summary>Passa a presidência. Quem era presidente vira vice.</summary>
@@ -137,6 +219,36 @@ public sealed class Club : AggregateRoot
 
     public void RejectJoinRequest(Guid requestId) => _joinRequests.Remove(GetJoinRequest(requestId));
 
+    public bool IsInvited(Guid personId) => _invitations.Exists(i => i.PersonId == personId);
+
+    /// <summary>Convida a pessoa. Se ela já tinha pedido para entrar, entra na hora e devolve verdadeiro.</summary>
+    public bool Invite(Guid personId)
+    {
+        Guard.Ensure(!IsMember(personId), "Esta pessoa já é membro do clube.");
+        if (_joinRequests.Exists(r => r.PersonId == personId))
+        {
+            AddMember(personId);
+            return true;
+        }
+
+        Guard.Ensure(!IsInvited(personId), "Esta pessoa já foi convidada.");
+        _invitations.Add(new MemberInvitation(personId));
+        return false;
+    }
+
+    public void AcceptInvitation(Guid personId)
+    {
+        Guard.Ensure(IsInvited(personId), "Convite não encontrado.");
+        AddMember(personId);
+    }
+
+    public void DeclineInvitation(Guid personId) =>
+        Guard.Ensure(_invitations.RemoveAll(i => i.PersonId == personId) > 0, "Convite não encontrado.");
+
+    /// <summary>A diretoria desiste do convite.</summary>
+    public void CancelInvitation(Guid invitationId) =>
+        Guard.Ensure(_invitations.RemoveAll(i => i.Id == invitationId) > 0, "Convite não encontrado.");
+
     public void AddSkill(string name)
     {
         var text = Guard.Text(name, "Habilidade", 40);
@@ -155,6 +267,7 @@ public sealed class Club : AggregateRoot
         Guard.Ensure(!IsMember(toId), "Esta pessoa já é membro do clube; não é possível unir os dois registros.");
         member.PersonId = toId;
         _joinRequests.RemoveAll(r => r.PersonId == toId);
+        _invitations.RemoveAll(i => i.PersonId == toId);
     }
 
     private ClubMember? Find(Guid personId) => _members.Find(m => m.PersonId == personId);

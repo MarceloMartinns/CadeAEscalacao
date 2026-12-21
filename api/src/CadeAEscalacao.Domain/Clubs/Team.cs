@@ -39,12 +39,12 @@ public sealed class Team : AggregateRoot
     public IReadOnlyList<TeamPlayer> Players => _players;
 
     public static Team Create(Guid clubId, string name, Modality modality, string color) =>
-        new(clubId, Guard.Text(name, "Nome da equipe"), modality, ValidColor(color));
+        new(clubId, Guard.Text(name, "Nome da equipe"), modality, Guard.Color(color));
 
     public void Update(string name, string color)
     {
         Name = Guard.Text(name, "Nome da equipe");
-        Color = ValidColor(color);
+        Color = Guard.Color(color);
     }
 
     public void SetPlayers(Club club, IReadOnlyCollection<Guid> personIds)
@@ -62,12 +62,5 @@ public sealed class Team : AggregateRoot
         {
             player.PersonId = toId;
         }
-    }
-
-    private static string ValidColor(string color)
-    {
-        Guard.Ensure(
-            color is { Length: 7 } && color[0] == '#' && color.Skip(1).All(char.IsAsciiHexDigit), "Cor inválida. Use o formato #RRGGBB.");
-        return color.ToUpperInvariant();
     }
 }

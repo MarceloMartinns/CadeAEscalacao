@@ -1,6 +1,8 @@
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using CadeAEscalacao.Application.Abstractions;
+using CadeAEscalacao.Application.Common;
 using CadeAEscalacao.Application.People;
 using CadeAEscalacao.Domain.Common;
 using CadeAEscalacao.Domain.People;
@@ -24,6 +26,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
     public static JsonSerializerOptions JsonOptions => Json;
 
+    /// <summary>Imagens guardadas em memória, no lugar do Supabase Storage.</summary>
+    public FakeImageStorage Images { get; } = new();
+
     /// <summary>Cria uma conta com cadastro completo e devolve um cliente já logado.</summary>
     public async Task<ApiClient> SignUpAsync(string nickname)
     {
@@ -44,6 +49,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
             services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
             services.AddDbContext<AppDbContext>(options => options.UseSqlite(_connection).UseSnakeCaseNamingConvention());
 
+            services.RemoveAll<IImageStorage>();
+            services.AddSingleton<IImageStorage>(Images);
+
             using var scope = services.BuildServiceProvider().CreateScope();
             scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
         });
@@ -53,6 +61,25 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     {
         base.Dispose(disposing);
         _connection.Dispose();
+    }
+}
+
+public sealed class FakeImageStorage : IImageStorage
+{
+    public Dictionary<string, UploadedImage> Files { get; } = [];
+
+    public string? UrlOf(string path) => $"https://imagens.example.com/{path}";
+
+    public Task SaveAsync(string path, UploadedImage image, CancellationToken ct)
+    {
+        Files.Add(path, image);
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteAsync(string path, CancellationToken ct)
+    {
+        Files.Remove(path);
+        return Task.CompletedTask;
     }
 }
 

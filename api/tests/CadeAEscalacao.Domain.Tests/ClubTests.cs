@@ -7,14 +7,79 @@ namespace CadeAEscalacao.Domain.Tests;
 
 public sealed class ClubTests
 {
+    private static readonly ClubProfile Profile = new(
+        "Clube de teste", "Teste", ["#b91c1c", "#111111"], "BR", "Paraná", [Modality.Volleyball, Modality.Futsal], IsPublic: true);
+
     private readonly Guid _president = Guid.NewGuid();
     private readonly Guid _member = Guid.NewGuid();
     private readonly Club _club;
 
     public ClubTests()
     {
-        _club = Club.Create("Clube de teste", _president);
+        _club = Club.Create(Profile, _president);
         _club.AddMember(_member);
+    }
+
+    [Fact]
+    public void Invitation_IsAcceptedOrDeclinedByThePerson_OrCancelledByTheBoard()
+    {
+        var (bia, caio, davi) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        Assert.Throws<DomainException>(() => _club.Invite(_member));
+        Assert.False(_club.Invite(bia));
+        Assert.Throws<DomainException>(() => _club.Invite(bia));
+        Assert.Throws<DomainException>(() => _club.AcceptInvitation(caio));
+
+        _club.AcceptInvitation(bia);
+        Assert.True(_club.IsMember(bia));
+        Assert.Empty(_club.Invitations);
+
+        _club.Invite(caio);
+        _club.DeclineInvitation(caio);
+        Assert.False(_club.IsMember(caio));
+        _club.Invite(caio);
+        _club.CancelInvitation(_club.Invitations.Single().Id);
+        Assert.Throws<DomainException>(() => _club.AcceptInvitation(caio));
+
+        // Quem já tinha pedido para entrar entra na hora.
+        _club.RequestToJoin(davi);
+        Assert.True(_club.Invite(davi));
+        Assert.True(_club.IsMember(davi));
+        Assert.Empty(_club.JoinRequests);
+    }
+
+    [Fact]
+    public void Profile_IsNormalized_AndLimitsTheModalities()
+    {
+        Assert.Equal(["#B91C1C", "#111111"], _club.Colors);
+        Assert.Equal([Modality.Futsal, Modality.Volleyball], _club.Modalities);
+
+        _club.EnsurePlays(Modality.Futsal);
+        Assert.Throws<DomainException>(() => _club.EnsurePlays(Modality.Basketball));
+    }
+
+    [Fact]
+    public void Profile_InvalidData_Throws()
+    {
+        ClubProfile[] invalid =
+        [
+            Profile with { Name = " " },
+            Profile with { Nickname = "" },
+            Profile with { Colors = [] },
+            Profile with { Colors = ["#111111", "#222222", "#333333", "#444444"] },
+            Profile with { Colors = ["vermelho"] },
+            Profile with { Country = "Brasil" },
+            Profile with { Modalities = [] },
+        ];
+
+        Assert.All(invalid, profile => Assert.Throws<DomainException>(() => _club.UpdateProfile(profile)));
+    }
+
+    [Fact]
+    public void ChangeCrest_ReturnsThePreviousOne()
+    {
+        Assert.Null(_club.ChangeCrest("a.png"));
+        Assert.Equal("a.png", _club.ChangeCrest(null));
+        Assert.Null(_club.CrestPath);
     }
 
     [Fact]
@@ -25,6 +90,32 @@ public sealed class ClubTests
 
         _club.DismissVicePresident(_member);
         Assert.False(_club.IsBoard(_member));
+    }
+
+    [Fact]
+    public void SetVicePresidents_ElectsTheListed_AndDismissesTheOthers()
+    {
+        Guid[] others = [Guid.NewGuid(), Guid.NewGuid()];
+        Array.ForEach(others, _club.AddMember);
+        _club.ElectVicePresident(_member);
+
+        _club.SetVicePresidents(others);
+
+        Assert.All(others, id => Assert.Equal(ClubRole.VicePresident, _club.RoleOf(id)));
+        Assert.Equal(ClubRole.Member, _club.RoleOf(_member));
+        Assert.Equal(_president, _club.PresidentId);
+
+        _club.SetVicePresidents([]);
+        Assert.All(others, id => Assert.Equal(ClubRole.Member, _club.RoleOf(id)));
+    }
+
+    [Fact]
+    public void SetVicePresidents_PresidentOrStranger_ThrowsWithoutChanging()
+    {
+        Assert.Throws<DomainException>(() => _club.SetVicePresidents([_member, _president]));
+        Assert.Throws<DomainException>(() => _club.SetVicePresidents([_member, Guid.NewGuid()]));
+
+        Assert.Equal(ClubRole.Member, _club.RoleOf(_member));
     }
 
     [Fact]
@@ -108,6 +199,72 @@ public sealed class ClubTests
 
         Assert.Throws<DomainException>(() => championship.CreatePair(ids[1], ids[2]));
         Assert.Throws<DomainException>(() => championship.UpdatePlayer(ids[0], PlayerKind.Regular, [Position.Goalkeeper], 3));
+    }
+
+    [Fact]
+    public void Championship_PlayerPutBackInTheRoster_KeepsPositionsAndRating()
+    {
+        var championship = Championship.Create(_club.Id, Modality.Futsal, new(
+            "Terça", 5, DayOfWeek.Tuesday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
+        championship.AddPlayer(_member, PlayerKind.Regular);
+        championship.UpdatePlayer(_member, PlayerKind.Regular, [Position.Goalkeeper], 4);
+
+        championship.RemovePlayer(_member);
+        championship.AddPlayer(_member, PlayerKind.OccasionalSubstitute);
+
+        var player = championship.GetPlayer(_member);
+        Assert.Equal((PlayerKind.OccasionalSubstitute, 4), (player.Kind, player.Rating));
+        Assert.Equal([Position.Goalkeeper], player.Positions);
+        Assert.Empty(championship.FormerPlayers);
+    }
+
+    [Fact]
+    public void Championship_WhoComesBack_JoinsAsBefore_ButWithoutThePair()
+    {
+        var championship = Championship.Create(_club.Id, Modality.Futsal, new(
+            "Terça", 5, DayOfWeek.Tuesday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
+        championship.AddPlayer(_member, PlayerKind.Regular);
+        championship.AddPlayer(_president, PlayerKind.Regular);
+        championship.UpdatePlayer(_member, PlayerKind.Regular, [Position.Goalkeeper], 4);
+        championship.CreatePair(_member, _president);
+
+        championship.RemovePlayer(_member);
+        Assert.True(championship.Join(_member));
+        Assert.False(championship.Join(_member));
+
+        var player = championship.GetPlayer(_member);
+        Assert.Equal((PlayerKind.Regular, 4), (player.Kind, player.Rating));
+        Assert.Equal([Position.Goalkeeper], player.Positions);
+        // Volta para o fim da fila de quem escala, e a dupla fica para a diretoria refazer.
+        Assert.Equal([_president, _member], championship.CoachRotation);
+        Assert.Null(championship.PartnerOf(_member));
+    }
+
+    [Fact]
+    public void Championship_NewMember_JoinsAsOccasionalSubstitute_OutOfTheRotation()
+    {
+        var championship = Championship.Create(_club.Id, Modality.Futsal, new(
+            "Terça", 5, DayOfWeek.Tuesday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
+
+        Assert.True(championship.Join(_member));
+
+        Assert.Equal(PlayerKind.OccasionalSubstitute, championship.GetPlayer(_member).Kind);
+        Assert.Empty(championship.CoachRotation);
+    }
+
+    [Fact]
+    public void Championship_ReplacePerson_MovesTheSavedDataOfWhoLeft()
+    {
+        var championship = Championship.Create(_club.Id, Modality.Futsal, new(
+            "Terça", 5, DayOfWeek.Tuesday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
+        championship.AddPlayer(_member, PlayerKind.FixedSubstitute);
+        championship.RemovePlayer(_member);
+        var account = Guid.NewGuid();
+
+        championship.ReplacePerson(_member, account);
+
+        Assert.True(championship.Join(account));
+        Assert.Equal(PlayerKind.FixedSubstitute, championship.GetPlayer(account).Kind);
     }
 
     [Fact]

@@ -2,19 +2,20 @@ import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
 import { useTheme } from '@mui/material/styles'
 import useMediaQuery from '@mui/material/useMediaQuery'
-import { Avatar, Button, ButtonBase, Card, Drawer, Rating, Select, Typography } from '@tessera-ts/assets'
+import { Avatar, Button, ButtonBase, Card, Rating, Select, Typography } from '@tessera-ts/assets'
 import { DataTable, EmptyState, type DataTableColumn } from '@tessera-ts/templates'
 import { useState } from 'react'
 import { api, useAction, useGet } from '../../api/client'
 import type { ClubDetails, PersonSkills, PlayerKind, Position, RosterPlayer } from '../../api/types'
 import { Async } from '../../components/Async'
-import { FormModal } from '../../components/FormModal'
-import { Section, Toolbar } from '../../components/Section'
+import { GuestField } from '../../components/GuestField'
+import { FormDrawer, SideDrawer } from '../../components/SideDrawer'
+import { Section } from '../../components/Section'
 import { PlayerProfile } from '../../components/PlayerProfile'
 import { formatOverall, overallOf } from '../../components/SkillProfile'
 import { SkillVoteDrawer } from '../../components/SkillVoteDrawer'
 import { kindLabel, optionsOf, positionLabel } from '../../lib/labels'
-import { green } from '../../theme/tessera'
+import { useBrand } from '../../theme/brand'
 import type { ChampionshipTabProps } from './ChampionshipPage'
 
 /**
@@ -30,6 +31,7 @@ const alignSx = (isNarrow: boolean) => ({
 type Draft = Pick<RosterPlayer, 'person' | 'kind' | 'positions' | 'rating'>
 
 export function RosterTab({ championship }: ChampionshipTabProps) {
+  const { soft } = useBrand()
   const { run, pending } = useAction()
   const club = useGet<ClubDetails>(`/api/clubs/${championship.clubId}`)
   const votes = useGet<PersonSkills[]>(`/api/clubs/${championship.clubId}/votes`)
@@ -40,11 +42,16 @@ export function RosterTab({ championship }: ChampionshipTabProps) {
   const [voting, setVoting] = useState<PersonSkills | null>(null)
   const [adding, setAdding] = useState(false)
   const [people, setPeople] = useState<string[]>([])
+  // Quem foi criado aqui já entrou no elenco ao entrar no clube; só falta o tipo escolhido.
+  const [created, setCreated] = useState<string[]>([])
   const [kind, setKind] = useState<PlayerKind>('Regular')
   const [draft, setDraft] = useState<Draft | null>(null)
   const [removing, setRemoving] = useState<RosterPlayer | null>(null)
   const url = `/api/championships/${championship.id}/players`
-  const available = club.data?.members.filter(({ person }) => !championship.roster.some((p) => p.person.id === person.id)) ?? []
+  const available = [
+    ...(club.data?.members.filter(({ person }) => !championship.roster.some((p) => p.person.id === person.id)) ?? []),
+    ...championship.roster.filter(({ person }) => created.includes(person.id)),
+  ]
 
   const ratingsOf = (player: RosterPlayer) => votes.data?.find((v) => v.person.id === player.person.id)
   const selected = championship.roster.find((p) => p.person.id === selectedId) ?? (isWide ? championship.roster[0] : undefined)
@@ -63,14 +70,11 @@ export function RosterTab({ championship }: ChampionshipTabProps) {
 
   return (
     <>
-      {championship.isBoard && (
-        <Toolbar>
-          <Button disabled={available.length === 0} onClick={() => { setPeople([]); setAdding(true) }}>Colocar no elenco</Button>
-          {club.data && available.length === 0 && <Typography fontSize={14} textColor="text.secondary">Todos os membros do clube já estão no elenco.</Typography>}
-        </Toolbar>
-      )}
-      {championship.roster.length === 0 ? <Card padding={24} borderRadius={16}><EmptyState icon="person" message="O elenco está vazio" /></Card> : (
-        <Section title={`Elenco (${championship.roster.length})`} icon="groups" description="Clique em um jogador para ver a ficha. A média é a dos votos dos companheiros nas habilidades.">
+      <Section
+        title={`Elenco (${championship.roster.length})`} icon="groups" description="Clique em um jogador para ver a ficha. A média é a dos votos dos companheiros nas habilidades."
+        actions={championship.isBoard && <Button onClick={() => { setPeople([]); setCreated([]); setAdding(true) }}>Colocar no elenco</Button>}
+      >
+        {championship.roster.length === 0 ? <EmptyState icon="person" message="O elenco está vazio" /> : (
           <Async query={club}>{() => <Async query={votes}>{() => (
             <Box sx={{ display: 'grid', gap: 2.5, alignItems: 'start', gridTemplateColumns: isWide ? 'minmax(0, 1fr) 400px' : 'minmax(0, 1fr)' }}>
               <Box sx={alignSx(isNarrow)}><DataTable
@@ -82,7 +86,7 @@ export function RosterTab({ championship }: ChampionshipTabProps) {
                 pagination={false}
                 table={{
                   onRowClick: (row) => setSelectedId(row.person.id),
-                  rowStyle: (row) => (isWide && row === selected ? { backgroundColor: green.soft } : undefined),
+                  rowStyle: (row) => (isWide && row === selected ? { backgroundColor: soft } : undefined),
                 }}
                 columns={[
                   {
@@ -91,7 +95,7 @@ export function RosterTab({ championship }: ChampionshipTabProps) {
                     render: (row) => (
                       <ButtonBase aria-label={`Ver a ficha de ${row.person.name}`} aria-pressed={isWide ? row === selected : undefined}>
                         <Stack direction="row" sx={{ gap: 1.25, alignItems: 'center', textAlign: 'left' }}>
-                          <Avatar name={row.person.name} size={34} fontSize={13} decorative />
+                          <Avatar name={row.person.name} src={row.person.photoUrl ?? undefined} size={34} fontSize={13} decorative />
                           <Box>
                             <Typography fontSize={14} fontWeight={600}>{row.person.name}</Typography>
                             {isNarrow && <Typography fontSize={12} textColor="text.secondary">{kindLabel[row.kind]} · {formatOverall(overallOf(ratingsOf(row)?.skills))}</Typography>}
@@ -119,32 +123,35 @@ export function RosterTab({ championship }: ChampionshipTabProps) {
               {isWide && selected && <Box sx={{ position: 'sticky', top: 16 }}><Card padding={20} borderRadius={12}>{profile(selected)}</Card></Box>}
             </Box>
           )}</Async>}</Async>
-        </Section>
-      )}
-      {!isWide && selected && <Drawer open anchor="right" width={420} title="Ficha do jogador" onClose={() => setSelectedId(null)}>{profile(selected)}</Drawer>}
+        )}
+      </Section>
+      {!isWide && selected && <SideDrawer title="Ficha do jogador" onClose={() => setSelectedId(null)}>{profile(selected)}</SideDrawer>}
       {voting && club.data && <SkillVoteDrawer clubId={championship.clubId} skills={club.data.skills} target={voting} onClose={() => setVoting(null)} />}
       {adding && (
-        <FormModal
+        <FormDrawer
           title="Colocar no elenco" submitLabel="Colocar" pending={pending} disabled={people.length === 0} onClose={() => setAdding(false)}
           onSubmit={() => void run(async () => {
             // Um por vez: todos mudam o mesmo elenco, e a API recusa gravações simultâneas.
-            for (const personId of people) await api.post(url, { personId, kind })
+            for (const personId of people) {
+              await (created.includes(personId) ? api.put(`${url}/${personId}`, { kind, positions: [], rating: null }) : api.post(url, { personId, kind }))
+            }
           }, 'Elenco atualizado.').then((ok) => ok && setAdding(false))}
         >
           <Select label="Membros do clube" multiple searchable value={people} onChange={setPeople} options={available.map(({ person }) => ({ value: person.id, label: person.name }))} />
+          <GuestField clubId={championship.clubId} onCreated={(id) => { setCreated((ids) => [...ids, id]); setPeople((ids) => [...ids, id]) }} />
           <Select label="Entram como" options={optionsOf(kindLabel)} value={kind} onChange={(value) => value && setKind(value as PlayerKind)} />
-        </FormModal>
+        </FormDrawer>
       )}
       {removing && (
-        <FormModal
+        <FormDrawer
           danger title={`Tirar ${removing.person.name} do elenco`} submitLabel="Tirar" pending={pending} onClose={() => setRemoving(null)}
           onSubmit={() => void run(() => api.delete(`${url}/${removing.person.id}`), `${removing.person.name} saiu do elenco.`).then((ok) => { if (ok) { setRemoving(null); setSelectedId(null) } })}
         >
           <Typography>A dupla é desfeita. Os jogos já disputados continuam no histórico.</Typography>
-        </FormModal>
+        </FormDrawer>
       )}
       {draft && (
-        <FormModal
+        <FormDrawer
           title={`Editar ${draft.person.name}`} submitLabel="Salvar" pending={pending} onClose={() => setDraft(null)}
           onSubmit={() => void run(() => api.put(`${url}/${draft.person.id}`, { kind: draft.kind, positions: draft.positions, rating: draft.rating }), 'Jogador atualizado.').then((ok) => ok && setDraft(null))}
         >
@@ -154,7 +161,7 @@ export function RosterTab({ championship }: ChampionshipTabProps) {
             <Typography fontSize={14}>Nota geral (só a diretoria vê)</Typography>
             <Rating label="Nota geral" hideLabel value={draft.rating} onChange={(rating) => setDraft({ ...draft, rating })} />
           </Stack>
-        </FormModal>
+        </FormDrawer>
       )}
     </>
   )

@@ -12,13 +12,15 @@ export class ApiError extends Error {
   }
 }
 
+/** Envia JSON, ou o próprio arquivo quando `body` é um. */
 async function request<T>(method: string, url: string, body?: unknown): Promise<T> {
+  const isFile = body instanceof Blob
   let response: Response
   try {
     response = await fetch(url, {
       method,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
-      body: body === undefined ? undefined : JSON.stringify(body),
+      headers: body === undefined ? undefined : { 'Content-Type': isFile ? body.type : 'application/json' },
+      body: body === undefined ? undefined : isFile ? body : JSON.stringify(body),
     })
   } catch {
     throw new ApiError(0, 'Sem conexão com o servidor. Verifique a internet e tente de novo.')

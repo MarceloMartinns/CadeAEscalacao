@@ -4,7 +4,7 @@ import { IconActionButton } from '@tessera-ts/templates'
 import { useState } from 'react'
 import { api, useAction } from '../../api/client'
 import type { RosterPlayer } from '../../api/types'
-import { FormModal } from '../../components/FormModal'
+import { FormDrawer } from '../../components/SideDrawer'
 import { PlayerButton } from '../../components/PlayerProfile'
 import { Columns, Row, Rows, Section } from '../../components/Section'
 import { positionLabel } from '../../lib/labels'
@@ -88,13 +88,13 @@ export function PairsTab({ championship }: ChampionshipTabProps) {
       </Section>
       </Columns>
       {creating && (
-        <FormModal
+        <FormDrawer
           title="Formar dupla" submitLabel="Formar dupla" pending={pending} disabled={!firstId || !secondId} onClose={() => setCreating(false)}
           onSubmit={() => void run(() => api.post(`${url}/pairs`, { firstId, secondId }), 'Dupla formada.').then((ok) => ok && setCreating(false))}
         >
           <Select label="Primeira pessoa" searchable value={firstId} onChange={(value) => { setFirstId(value); setSecondId(null) }} options={single.map((p) => ({ value: p.person.id, label: describe(p) }))} />
           <Select label="Segunda pessoa" searchable disabled={!firstId} value={secondId} onChange={setSecondId} helperText="Os mais parecidos em nota e posição aparecem primeiro." options={candidates.map((p) => ({ value: p.person.id, label: describe(p) }))} />
-        </FormModal>
+        </FormDrawer>
       )}
     </>
   )

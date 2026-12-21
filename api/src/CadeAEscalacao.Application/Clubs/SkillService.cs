@@ -13,12 +13,12 @@ public sealed record PersonSkills(PersonDto Person, IReadOnlyList<SkillAverage> 
 public sealed record SkillScore(Guid SkillId, int Score);
 
 public sealed class SkillService(
-    ClubAccess access, IPersonRepository people, ISkillVoteRepository votes, IUnitOfWork unitOfWork)
+    ClubAccess access, IPersonRepository people, IImageStorage images, ISkillVoteRepository votes, IUnitOfWork unitOfWork)
 {
     public async Task<IReadOnlyList<PersonSkills>> ListAsync(Guid clubId, CancellationToken ct)
     {
         var (club, me) = await access.MemberAsync(clubId, ct);
-        var names = await people.NamesAsync(club.Members.Select(m => m.PersonId), ct);
+        var names = await people.NamesAsync(club.Members.Select(m => m.PersonId), images, ct);
         var byTarget = (await votes.ListByClubAsync(clubId, ct)).ToLookup(v => (v.TargetId, v.SkillId));
 
         return

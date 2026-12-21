@@ -30,6 +30,17 @@ internal abstract class Repository<T>(AppDbContext db, string notFoundMessage) :
 internal sealed class PersonRepository(AppDbContext db) : Repository<Person>(db, "Pessoa não encontrada."), IPersonRepository
 {
     public Task<Person?> FindByUserAsync(Guid userId, CancellationToken ct) => Set.FirstOrDefaultAsync(p => p.UserId == userId, ct);
+
+    public async Task<IReadOnlyList<Person>> SearchAccountsAsync(string text, CancellationToken ct)
+    {
+        var lower = text.ToLower();
+        // O e-mail só vale inteiro, para a busca não servir de lista de e-mails.
+        return await Set
+            .Where(p => p.UserId != null && (p.Email!.ToLower() == lower
+                || (p.Nickname != null && p.Nickname.ToLower().Contains(lower))
+                || (p.FirstName + " " + p.LastName).ToLower().Contains(lower)))
+            .OrderBy(p => p.Nickname ?? p.FirstName).Take(10).ToListAsync(ct);
+    }
 }
 
 internal sealed class ClubRepository(AppDbContext db) : Repository<Club>(db, "Clube não encontrado."), IClubRepository
@@ -37,8 +48,14 @@ internal sealed class ClubRepository(AppDbContext db) : Repository<Club>(db, "Cl
     public async Task<IReadOnlyList<Club>> ListByMemberAsync(Guid personId, CancellationToken ct) =>
         await Set.Where(c => c.Members.Any(m => m.PersonId == personId)).ToListAsync(ct);
 
-    public async Task<IReadOnlyList<Club>> SearchAsync(string text, CancellationToken ct) =>
-        await Set.Where(c => c.Name.ToLower().Contains(text.ToLower())).OrderBy(c => c.Name).Take(20).ToListAsync(ct);
+    public async Task<IReadOnlyList<Club>> ListInvitingAsync(Guid personId, CancellationToken ct) =>
+        await Set.Where(c => c.Invitations.Any(i => i.PersonId == personId)).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Club>> SearchAsync(string text, Guid personId, CancellationToken ct) =>
+        await Set
+            .Where(c => c.IsPublic || c.Members.Any(m => m.PersonId == personId))
+            .Where(c => c.Name.ToLower().Contains(text.ToLower()) || c.Nickname.ToLower().Contains(text.ToLower()))
+            .OrderBy(c => c.Name).Take(20).ToListAsync(ct);
 }
 
 internal sealed class SkillVoteRepository(AppDbContext db) : ISkillVoteRepository

@@ -1,3 +1,4 @@
+using CadeAEscalacao.Domain.Championships;
 using CadeAEscalacao.Domain.Common;
 
 namespace CadeAEscalacao.Domain.GameDays;
@@ -31,40 +32,57 @@ public sealed record RankingLine(
     DateOnly? LastWin,
     IReadOnlyList<RecentResult> RecentResults);
 
-/// <summary>Classificação por jogador. Desempate: mais jogos, melhor saldo e vitória mais recente.</summary>
+/// <summary>Classificação por jogador, na ordem dos critérios da temporada.</summary>
 public static class IndividualRanking
 {
     private const int RecentResultsCount = 5;
 
-    public static IReadOnlyList<RankingLine> Calculate(ScoringRule scoring, IEnumerable<GameDay> gameDays)
+    public static IReadOnlyList<RankingLine> Calculate(ScoringRule scoring, RankingRule ranking, IEnumerable<GameDay> gameDays)
     {
         var finished = gameDays.Where(d => d.Status == GameDayStatus.Finished).OrderBy(d => d.Date).ToList();
         var recentDates = finished.TakeLast(RecentResultsCount).Select(d => d.Date).ToList();
 
-        return
-        [
-            .. ResultsOf(finished)
-                .GroupBy(r => r.PersonId)
-                .Select(g =>
-                {
-                    var points = g.Sum(r => scoring.PointsFor(r.Difference));
-                    var outcomes = g.ToDictionary(r => r.Date, r => OutcomeOf(r.Difference));
-                    var wins = g.Where(r => r.Difference > 0).ToList();
-                    return new RankingLine(
-                        0, g.Key, points, g.Count(), wins.Count, g.Count(r => r.Difference == 0), g.Count(r => r.Difference < 0),
-                        g.Sum(r => r.Difference),
-                        Math.Round(100m * points / (g.Count() * scoring.Win), 1, MidpointRounding.AwayFromZero),
-                        wins.Count == 0 ? null : wins.Max(r => r.Date),
-                        [.. recentDates.Select(d => new RecentResult(d, outcomes.TryGetValue(d, out var outcome) ? outcome : null))]);
-                })
-                .OrderByDescending(l => l.Points)
-                .ThenByDescending(l => l.Games)
-                .ThenByDescending(l => l.Difference)
-                .ThenByDescending(l => l.LastWin)
-                .ThenBy(l => l.PersonId)
-                .Select((line, index) => line with { Place = index + 1 }),
-        ];
+        var lines = ResultsOf(finished)
+            .GroupBy(r => r.PersonId)
+            .Select(g =>
+            {
+                var points = g.Sum(r => scoring.PointsFor(r.Difference));
+                var outcomes = g.ToDictionary(r => r.Date, r => OutcomeOf(r.Difference));
+                var wins = g.Where(r => r.Difference > 0).ToList();
+                return new RankingLine(
+                    0, g.Key, points, g.Count(), wins.Count, g.Count(r => r.Difference == 0), g.Count(r => r.Difference < 0),
+                    g.Sum(r => r.Difference),
+                    Math.Round(100m * points / (g.Count() * scoring.Win), 1, MidpointRounding.AwayFromZero),
+                    wins.Count == 0 ? null : wins.Max(r => r.Date),
+                    [.. recentDates.Select(d => new RecentResult(d, outcomes.TryGetValue(d, out var outcome) ? outcome : null))]);
+            })
+            .OrderBy(l => 0);
+        var ordered = ranking.Criteria.Aggregate(lines, (current, c) => current.ThenByDescending(l => ValueOf(c, l, ranking.MinimumGames))).ToList();
+
+        // Quem empata em todos os critérios divide a posição, e a seguinte pula: 1º, 2º, 2º, 4º.
+        for (var i = 0; i < ordered.Count; i++)
+        {
+            var isTied = i > 0 && ranking.Criteria.All(c =>
+                ValueOf(c, ordered[i], ranking.MinimumGames) == ValueOf(c, ordered[i - 1], ranking.MinimumGames));
+            ordered[i] = ordered[i] with { Place = isTied ? ordered[i - 1].Place : i + 1 };
+        }
+
+        return ordered;
     }
+
+    /// <summary>Valor do critério para comparar: o maior fica na frente.</summary>
+    private static decimal ValueOf(RankingCriterion criterion, RankingLine line, int minimumGames) => criterion switch
+    {
+        RankingCriterion.Points => line.Points,
+        RankingCriterion.Games => line.Games,
+        RankingCriterion.Difference => line.Difference,
+        RankingCriterion.Wins => line.Wins,
+        RankingCriterion.Losses => -line.Losses,
+        // Quem não tem o mínimo de jogos fica atrás de todos que têm.
+        RankingCriterion.Performance => line.Games >= minimumGames ? line.Performance : line.Performance - 1_000_000,
+        RankingCriterion.LastWin => line.LastWin?.DayNumber ?? -1,
+        _ => throw new ArgumentOutOfRangeException(nameof(criterion)),
+    };
 
     /// <summary>Resultado de cada pessoa em cada jogo encerrado.</summary>
     public static IEnumerable<PlayerResult> ResultsOf(IEnumerable<GameDay> gameDays) =>

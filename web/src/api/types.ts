@@ -20,7 +20,7 @@ export type Position =
 
 export interface CreatedId { id: string }
 /** `name` é o apelido ou, sem ele, o nome completo. */
-export interface Person { id: string; name: string; fullName: string | null; hasAccount: boolean }
+export interface Person { id: string; name: string; fullName: string | null; photoUrl: string | null; hasAccount: boolean }
 
 export interface Profile {
   firstName: string
@@ -33,7 +33,7 @@ export interface Profile {
   preferredHand: Laterality
   modalities: Modality[]
 }
-export interface Me { email: string; personId: string | null; profile: Profile | null }
+export interface Me { email: string; personId: string | null; photoUrl: string | null; profile: Profile | null }
 
 export interface HomeGame {
   id: string
@@ -55,19 +55,48 @@ export interface HomeChampionship {
   performance: number
   seasonName: string | null
 }
-export interface HomeAlert { kind: 'JoinRequest' | 'Invitation'; clubId: string; clubName: string; tournamentId: string | null; text: string }
-export interface Home { games: HomeGame[]; championships: HomeChampionship[]; alerts: HomeAlert[] }
+export interface HomeFriendly {
+  id: string
+  clubId: string
+  clubName: string
+  opponentName: string
+  modality: Modality
+  playsAt: string
+  location: string | null
+  status: FriendlyStatus
+  isGoing: boolean | null
+  isWaiting: boolean
+  goingCount: number
+  maxPlayers: number | null
+}
+export interface HomeAlert { kind: 'JoinRequest' | 'Invitation' | 'FriendlyInvitation' | 'ClubInvitation'; clubId: string; clubName: string; tournamentId: string | null; text: string }
+export interface Home { games: HomeGame[]; friendlies: HomeFriendly[]; championships: HomeChampionship[]; alerts: HomeAlert[] }
 
-export interface ClubSummary { id: string; name: string; memberCount: number; myRole: ClubRole | null; hasPendingRequest: boolean }
+export interface ClubProfile {
+  name: string
+  nickname: string
+  /** De uma a três, em #RRGGBB. A primeira pinta as telas do clube. */
+  colors: string[]
+  /** Código ISO de duas letras. */
+  country: string
+  region: string | null
+  modalities: Modality[]
+  /** O clube privado só aparece na busca para os membros dele. */
+  isPublic: boolean
+}
+export interface ClubSummary { id: string; profile: ClubProfile; crestUrl: string | null; memberCount: number; myRole: ClubRole | null; hasPendingRequest: boolean }
 export interface Skill { id: string; name: string }
 export interface ClubDetails {
   id: string
-  name: string
+  profile: ClubProfile
+  crestUrl: string | null
   myId: string
   myRole: ClubRole
   members: { person: Person; role: ClubRole }[]
   skills: Skill[]
   joinRequests: { id: string; person: Person }[]
+  /** Convites esperando resposta; só a diretoria recebe. */
+  invitations: { id: string; person: Person }[]
 }
 export interface PersonSkills {
   person: Person
@@ -90,23 +119,36 @@ export interface PlayerProfile {
 export interface SeasonProfiles { seasonName: string | null; usesFeet: boolean; hiddenGames: number; players: PlayerProfile[] }
 
 export interface Team { id: string; clubId: string; clubName: string; name: string; modality: Modality; color: string; playerIds: string[] }
+/** O amistoso visto pelo clube aberto: `score` e as listas são dele. */
 export interface Friendly {
   id: string
-  team: Team
-  opponentTeam: Team | null
+  opponentClubId: string | null
   opponentName: string
+  opponentCrestUrl: string | null
   modality: Modality
   playsAt: string
   location: string | null
+  /** Vagas de cada clube; nulo é livre. */
+  maxPlayers: number | null
   status: FriendlyStatus
   score: number | null
   opponentScore: number | null
+  isHost: boolean
   canManage: boolean
   canAnswer: boolean
+  canAttend: boolean
+  canManageList: boolean
+  /** Minha resposta; nula enquanto não respondi. */
+  isGoing: boolean | null
+  going: Person[]
+  waiting: Person[]
+  notGoing: Person[]
 }
 
 export interface Scoring { win: number; draw: number; loss: number; tieBreakWin: number | null; tieBreakLoss: number | null }
 export interface SubstitutePolicy { order: SubstituteOrder; fixedFirst: boolean; recentGames: number }
+/** Nome e cor (#RRGGBB) de um dos times. O que ficar nulo usa o padrão. */
+export interface TeamLook { name: string | null; color: string | null }
 export interface ChampionshipSettings {
   name: string
   modality: Modality
@@ -116,8 +158,10 @@ export interface ChampionshipSettings {
   location: string | null
   scoring: Scoring
   substitutes: SubstitutePolicy
+  teamA: TeamLook
+  teamB: TeamLook
 }
-export interface NewChampionship { settings: ChampionshipSettings; season: Omit<Season, 'id'> }
+export interface NewChampionship { settings: ChampionshipSettings; season: Omit<Season, 'id' | 'hasStarted'> }
 export interface ChampionshipSummary { id: string; clubId: string; name: string; modality: Modality; rosterCount: number }
 export interface RosterPlayer {
   person: Person
@@ -127,7 +171,11 @@ export interface RosterPlayer {
   partnerId: string | null
   rotationOrder: number | null
 }
-export interface Season { id: string; name: string; startsOn: string; endsOn: string }
+export type RankingCriterion = 'Points' | 'Games' | 'Difference' | 'Wins' | 'Losses' | 'Performance' | 'LastWin'
+/** Critérios na ordem em que valem. O mínimo de jogos só conta com o aproveitamento na lista. */
+export interface RankingRule { criteria: RankingCriterion[]; minimumGames: number }
+/** Os critérios só mudam enquanto a temporada não começou. */
+export interface Season { id: string; name: string; startsOn: string; endsOn: string; ranking: RankingRule; hasStarted: boolean }
 export interface ChampionshipDetails {
   id: string
   clubId: string
@@ -246,6 +294,8 @@ export interface GameDayDetails {
   status: GameDayStatus
   capacity: number
   allowsDraw: boolean
+  teamA: TeamLook
+  teamB: TeamLook
   playing: GameEntry[]
   waiting: GameEntry[]
   out: GameEntry[]
@@ -254,7 +304,7 @@ export interface GameDayDetails {
   scoreA: number | null
   scoreB: number | null
   difference: number | null
-  permissions: { isBoard: boolean; canSetPartner: boolean; canAssignSides: boolean; canChooseSide: boolean; canSignUp: boolean; myEntryId: string | null }
+  permissions: { isBoard: boolean; canManageList: boolean; canSetPartner: boolean; canAssignSides: boolean; canChooseSide: boolean; canSignUp: boolean; myEntryId: string | null }
 }
 
 export interface TournamentSettings {

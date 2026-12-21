@@ -1,6 +1,5 @@
 using CadeAEscalacao.Domain.Clubs;
 using CadeAEscalacao.Domain.Common;
-using CadeAEscalacao.Domain.Friendlies;
 using CadeAEscalacao.Domain.Tournaments;
 
 namespace CadeAEscalacao.Domain.Tests;
@@ -178,20 +177,4 @@ public sealed class TournamentTests
         Assert.Single(tournament.Teams);
     }
 
-    [Fact]
-    public void Friendly_AgainstAnotherClubNeedsAcceptance_ButNotAgainstTheSameClubOrUnregistered()
-    {
-        var purple = Team.Create(Organizer, "Roxo", Modality.Futsal, "#6D28D9");
-        var green = Team.Create(Organizer, "Verde", Modality.Futsal, "#15803D");
-        var rival = Team.Create(Guid.NewGuid(), "Rival", Modality.Futsal, "#111111");
-        var date = DateTimeOffset.UtcNow;
-
-        Assert.Equal(FriendlyStatus.Scheduled, Friendly.AgainstTeam(purple, green, date, null).Status);
-        Assert.Equal(FriendlyStatus.Scheduled, Friendly.AgainstUnregistered(purple, "Time do bairro", date, null).Status);
-        var proposed = Friendly.AgainstTeam(purple, rival, date, null);
-        Assert.Throws<DomainException>(() => proposed.RegisterResult(1, 0));
-        proposed.Answer(accept: true);
-        proposed.RegisterResult(1, 0);
-        Assert.Equal(FriendlyStatus.Finished, proposed.Status);
-    }
 }

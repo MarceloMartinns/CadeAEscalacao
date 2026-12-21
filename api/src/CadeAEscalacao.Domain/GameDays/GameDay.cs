@@ -21,7 +21,7 @@ public sealed class GameDay : AggregateRoot
 
     public Guid ChampionshipId { get; private init; }
 
-    public DateOnly Date { get; private init; }
+    public DateOnly Date { get; private set; }
 
     public int Capacity { get; private init; }
 
@@ -52,7 +52,7 @@ public sealed class GameDay : AggregateRoot
     /// </summary>
     public static GameDay Open(Championship championship, DateOnly date, IReadOnlySet<Guid> absentIds, Guid coachId)
     {
-        Guard.Ensure(championship.Seasons.Any(s => s.Contains(date)), $"O dia {date:dd/MM/yyyy} está fora das temporadas deste campeonato.");
+        EnsureInSeason(championship, date);
         var day = new GameDay(championship.Id, date, championship.Capacity);
         foreach (var player in championship.Roster.Where(p => p.Kind == PlayerKind.Regular))
         {
@@ -87,6 +87,14 @@ public sealed class GameDay : AggregateRoot
         }
 
         return day;
+    }
+
+    /// <summary>Muda a data, com o resto do jogo como está. Vale também para corrigir a de um jogo encerrado.</summary>
+    public void Reschedule(Championship championship, DateOnly date)
+    {
+        Guard.Ensure(Status != GameDayStatus.Cancelled, "Este jogo foi cancelado. Abra outra lista na data nova.");
+        EnsureInSeason(championship, date);
+        Date = date;
     }
 
     /// <summary>Coloca o nome na lista. Mensalista que tinha saído volta disputando vaga, sem lugar garantido.</summary>
@@ -323,6 +331,9 @@ public sealed class GameDay : AggregateRoot
         Guard.Ensure(FindByPerson(toId) is null, $"As duas pessoas estão na lista do jogo de {Date:dd/MM/yyyy}.");
         entry.PersonId = toId;
     }
+
+    private static void EnsureInSeason(Championship championship, DateOnly date) => Guard.Ensure(
+        championship.Seasons.Any(s => s.Contains(date)), $"O dia {date:dd/MM/yyyy} está fora das temporadas deste campeonato.");
 
     /// <summary>Com a lista aberta, quem está nela; depois, quem ficou com vaga.</summary>
     private bool IsPresent(GameEntry entry) => Status == GameDayStatus.ListOpen ? !entry.IsOut : entry.IsPlaying;

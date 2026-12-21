@@ -1,23 +1,26 @@
 import Stack from '@mui/material/Stack'
-import { Button, Chip, TextField } from '@tessera-ts/assets'
+import { Button, Chip, TextField, Typography } from '@tessera-ts/assets'
 import { DataTable } from '@tessera-ts/templates'
 import { useState } from 'react'
 import { api, useAction, useGet } from '../../api/client'
-import type { PersonSkills } from '../../api/types'
+import type { ClubDetails, PersonSkills } from '../../api/types'
 import { Async } from '../../components/Async'
 import { Section } from '../../components/Section'
+import { SideDrawer } from '../../components/SideDrawer'
 import { SkillVoteDrawer } from '../../components/SkillVoteDrawer'
 import type { ClubTabProps } from './ClubPage'
 
 export function SkillsTab({ club, isBoard }: ClubTabProps) {
   const votes = useGet<PersonSkills[]>(`/api/clubs/${club.id}/votes`)
-  const { run, pending } = useAction()
   const [voting, setVoting] = useState<PersonSkills | null>(null)
-  const [name, setName] = useState('')
+  const [isDefining, setIsDefining] = useState(false)
 
   return (
     <>
-      <Section title="Avaliação do elenco" icon="star" description="Cada membro dá nota de 1 a 5. O voto é secreto; todos veem só a média.">
+      <Section
+        title="Avaliação do elenco" icon="star" description="Cada membro dá nota de 1 a 5. O voto é secreto; todos veem só a média."
+        actions={isBoard && <Button aria-haspopup="dialog" onClick={() => setIsDefining(true)}>Definir atributos</Button>}
+      >
         <Async query={votes}>
           {(rows) => (
             <DataTable
@@ -50,26 +53,35 @@ export function SkillsTab({ club, isBoard }: ClubTabProps) {
         </Async>
       </Section>
 
-      {isBoard && (
-        <Section title="Habilidades avaliadas" icon="settings" description="Excluir uma habilidade tira as notas dela da tela.">
-          <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap', mb: 2 }}>
-            {club.skills.map((skill) => (
-              <Chip key={skill.id} size="medium" label={skill.name} deleteLabel={`Excluir ${skill.name}`} onDelete={() => void run(() => api.delete(`/api/clubs/${club.id}/skills/${skill.id}`), `${skill.name} excluída.`)} />
-            ))}
-          </Stack>
-          <form onSubmit={(event) => {
-            event.preventDefault()
-            void run(() => api.post(`/api/clubs/${club.id}/skills`, { name }), 'Habilidade criada.').then((ok) => ok && setName(''))
-          }}>
-            <Stack direction="row" spacing={1} sx={{ maxWidth: 420 }}>
-              <TextField label="Nova habilidade" size="small" value={name} onChange={setName} maxLength={40} />
-              <Button type="submit" variant="outlined" disabled={pending || !name.trim()}>Criar</Button>
-            </Stack>
-          </form>
-        </Section>
-      )}
-
+      {isDefining && <SkillsDrawer club={club} onClose={() => setIsDefining(false)} />}
       {voting && <SkillVoteDrawer clubId={club.id} skills={club.skills} target={voting} onClose={() => setVoting(null)} />}
     </>
+  )
+}
+
+/** A diretoria escolhe o que o clube avalia. Cada mudança vale na hora. */
+function SkillsDrawer({ club, onClose }: { club: ClubDetails; onClose: () => void }) {
+  const { run, pending } = useAction()
+  const [name, setName] = useState('')
+  const url = `/api/clubs/${club.id}/skills`
+
+  return (
+    <SideDrawer title="Habilidades avaliadas" onClose={onClose}>
+      <Typography fontSize={14} textColor="text.secondary">Excluir uma habilidade tira as notas dela da tela.</Typography>
+      <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap' }}>
+        {club.skills.map((skill) => (
+          <Chip key={skill.id} size="medium" label={skill.name} deleteLabel={`Excluir ${skill.name}`} onDelete={() => void run(() => api.delete(`${url}/${skill.id}`), `${skill.name} excluída.`)} />
+        ))}
+      </Stack>
+      <form onSubmit={(event) => {
+        event.preventDefault()
+        void run(() => api.post(url, { name }), 'Habilidade criada.').then((ok) => ok && setName(''))
+      }}>
+        <Stack direction="row" spacing={1}>
+          <TextField label="Nova habilidade" size="small" value={name} onChange={setName} maxLength={40} />
+          <Button type="submit" variant="outlined" disabled={pending || !name.trim()}>Criar</Button>
+        </Stack>
+      </form>
+    </SideDrawer>
   )
 }

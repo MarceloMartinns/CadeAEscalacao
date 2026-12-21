@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "rules": {
+    "no-restricted-imports": ["error", {
+      "paths": [
+        { "name": "@tessera-ts/assets", "importNames": ["Modal", "Drawer"], "message": "Use SideDrawer ou FormDrawer, de components/SideDrawer." },
+        { "name": "@tessera-ts/templates", "importNames": ["MessageBox", "DrawerPanel"], "message": "Use SideDrawer ou FormDrawer, de components/SideDrawer." }
+      ]
+    }]
+  },
+  "overrides": [{ "files": ["src/components/SideDrawer.tsx"], "rules": { "no-restricted-imports": "off" } }]
+}

@@ -7,13 +7,17 @@ import { useParams } from 'react-router'
 import { api, useAction, useGet } from '../../api/client'
 import type { ChampionshipDetails, GameDayDetails, GameEntry, Side } from '../../api/types'
 import { Async } from '../../components/Async'
-import { FormModal } from '../../components/FormModal'
+import { GuestField } from '../../components/GuestField'
+import { FormDrawer } from '../../components/SideDrawer'
 import { Page } from '../../components/Page'
+import { HeroButton, HeroChip } from '../../components/PageHero'
 import { nameOf, PlayerRow, seasonIdOn } from '../../components/PlayerProfile'
 import { Columns, Rows, Section, Toolbar } from '../../components/Section'
 import { formatLongDate, formatResult } from '../../lib/format'
-import { gameStatusLabel, kindLabel, positionLabel, scoreUnit } from '../../lib/labels'
-import { green, sideColor } from '../../theme/tessera'
+import { gameStatusLabel, kindLabel, scoreUnit } from '../../lib/labels'
+import { SIDES, teamsOf } from '../../lib/teams'
+import { GameDateDrawer } from './GameDate'
+import { PlayerSummary, TeamComparison } from './TeamComparison'
 
 const scopeOf = (day: GameDayDetails, championship?: ChampionshipDetails) => ({
   clubId: day.clubId,
@@ -28,13 +32,15 @@ export function GameDayPage() {
   const query = useGet<GameDayDetails>(`/api/game-days/${id}`)
   const day = query.data
   const championship = useGet<ChampionshipDetails>(day ? `/api/championships/${day.championshipId}` : null).data
+  const [isMoving, setIsMoving] = useState(false)
   return (
     <Page
       clubId={day?.clubId}
       title={day ? formatLongDate(day.date) : 'Jogo'}
       icon="calendar"
       subtitle={day?.championshipName}
-      badges={day && <Chip label={gameStatusLabel[day.status]} backgroundColor="#FFFFFF" textColor={day.status === 'Cancelled' ? '#B91C1C' : green.dark} />}
+      badges={day && <HeroChip label={gameStatusLabel[day.status]} danger={day.status === 'Cancelled'} />}
+      actions={day?.permissions.isBoard && day.status !== 'Cancelled' && championship && <HeroButton onClick={() => setIsMoving(true)}>Alterar data</HeroButton>}
       breadcrumbs={day && [{ label: 'Clubes', href: '/clubes' }, { label: day.championshipName, href: `/campeonatos/${day.championshipId}?aba=jogos` }, { label: 'Jogo' }]}
     >
       <Async query={query}>
@@ -47,6 +53,7 @@ export function GameDayPage() {
           </>
         )}
       </Async>
+      {isMoving && day && championship && <GameDateDrawer game={day} seasons={championship.seasons} onClose={() => setIsMoving(false)} />}
     </Page>
   )
 }
@@ -56,7 +63,7 @@ function OpenList({ day, championship }: Props) {
   const [dialog, setDialog] = useState<'add' | 'cancel' | null>(null)
   const [personIds, setPersonIds] = useState<string[]>([])
   const [isAssigning, setIsAssigning] = useState(false)
-  const { isBoard, canSignUp, canSetPartner, canAssignSides, myEntryId } = day.permissions
+  const { isBoard, canManageList, canSignUp, canSetPartner, canAssignSides, myEntryId } = day.permissions
   const url = `/api/game-days/${day.id}`
   const openSpots = day.capacity - day.playing.length
   const listed = new Set([...day.playing, ...day.waiting].map((e) => e.person?.id))
@@ -69,7 +76,7 @@ function OpenList({ day, championship }: Props) {
       {entries.length === 0 ? <Typography textColor="text.secondary">{empty}</Typography> : (
         <Rows label={title}>
           {entries.map((entry, index) => (
-            <PlayerRow key={entry.id} entry={entry} scope={scopeOf(day, championship)} end={(isBoard || entry.id === myEntryId) && (
+            <PlayerRow key={entry.id} entry={entry} scope={scopeOf(day, championship)} end={(canManageList || entry.id === myEntryId) && (
               <Button size="small" variant="text" textColor="error.main" disabled={pending} aria-label={`Tirar ${nameOf(entry)} da lista`} onClick={() => void run(() => api.delete(`${url}/entries/${entry.id}`), `${nameOf(entry)} saiu da lista.`)}>Tirar</Button>
             )}>
               <Typography textColor="text.secondary" width={28}>{index + 1}.</Typography>
@@ -100,11 +107,11 @@ function OpenList({ day, championship }: Props) {
   return (
     <>
       <CoachSection day={day} />
-      {(canSignUp || myEntryId || isBoard) && <Toolbar>
+      {(canSignUp || myEntryId || canManageList) && <Toolbar>
         {canAssignSides && <Button onClick={() => setIsAssigning(true)}>Iniciar escalação</Button>}
         {canSignUp && <Button variant={canAssignSides ? 'outlined' : 'contained'} disabled={pending} onClick={() => void run(() => api.post(`${url}/entries`), 'Seu nome está na lista.')}>Colocar meu nome</Button>}
         {myEntryId && <Button variant="outlined" disabled={pending} onClick={() => void run(() => api.delete(`${url}/entries/${myEntryId}`), 'Você saiu da lista.')}>Não vou, tirar meu nome</Button>}
-        {isBoard && (
+        {canManageList && (
           <>
             <Button variant="outlined" onClick={() => { setPersonIds([]); setDialog('add') }}>Colocar jogadores</Button>
             <Button variant="outlined" disabled={pending} onClick={() => void run(() => api.post(`${url}/hired-goalkeepers`), 'Goleiro de aluguel na lista.')}>Goleiro de aluguel</Button>
@@ -120,14 +127,17 @@ function OpenList({ day, championship }: Props) {
       {day.out.length > 0 && <Typography textColor="text.secondary">Não vão: {day.out.map(nameOf).join(', ')}.</Typography>}
 
       {dialog === 'add' && (
-        <FormModal title="Colocar jogadores na lista" submitLabel={personIds.length > 1 ? `Colocar ${personIds.length} na lista` : 'Colocar na lista'} pending={pending} disabled={personIds.length === 0} onClose={close} onSubmit={() => submit(() => api.post(`${url}/entries`, { personIds }), personIds.length > 1 ? `${personIds.length} nomes colocados na lista.` : 'Nome colocado na lista.')}>
+        <FormDrawer title="Colocar jogadores na lista" submitLabel={personIds.length > 1 ? `Colocar ${personIds.length} na lista` : 'Colocar na lista'} pending={pending} disabled={personIds.length === 0} onClose={close} onSubmit={() => submit(() => api.post(`${url}/entries`, { personIds }), personIds.length > 1 ? `${personIds.length} nomes colocados na lista.` : 'Nome colocado na lista.')}>
           <Select label="Pessoas do elenco" multiple searchable helperText="Marque quantas quiser. Elas entram na ordem em que você marcar." value={personIds} onChange={setPersonIds} options={(championship?.roster ?? []).filter((p) => !listed.has(p.person.id)).map((p) => ({ value: p.person.id, label: `${p.person.name} (${kindLabel[p.kind].toLowerCase()})` }))} />
-        </FormModal>
+          {isBoard && championship && (
+            <GuestField clubId={championship.clubId} onCreated={(id) => setPersonIds((ids) => [...ids, id])} />
+          )}
+        </FormDrawer>
       )}
       {dialog === 'cancel' && (
-        <FormModal danger title="Cancelar o jogo" submitLabel="Cancelar jogo" pending={pending} onClose={close} onSubmit={() => submit(() => api.post(`${url}/cancel`), 'Jogo cancelado.')}>
+        <FormDrawer danger title="Cancelar o jogo" submitLabel="Cancelar jogo" pending={pending} onClose={close} onSubmit={() => submit(() => api.post(`${url}/cancel`), 'Jogo cancelado.')}>
           <Typography>A lista é encerrada e ninguém pontua. Depois dá para abrir outra lista na mesma data.</Typography>
-        </FormModal>
+        </FormDrawer>
       )}
     </>
   )
@@ -162,26 +172,28 @@ function Draft({ day, championship }: Props) {
   const coach = day.playing.find((e) => e.id === day.coachEntryId)
   const partner = day.playing.find((e) => e.id === day.partnerEntryId)
   const others = day.playing.filter((e) => e !== coach && e !== partner)
-  const { isBoard, canAssignSides, canChooseSide } = day.permissions
+  const { isBoard, canManageList, canAssignSides, canChooseSide } = day.permissions
+  const teams = teamsOf(day)
   const [isRedoing, setIsRedoing] = useState(false)
   const url = `/api/game-days/${day.id}`
   const isChoosing = day.status === 'WaitingPartnerChoice'
 
   return (
     <>
-      <CoachSection day={day} actions={isBoard && <Button variant="outlined" disabled={pending} onClick={() => void run(() => api.post(`${url}/reopen`), 'Lista reaberta.')}>Reabrir lista</Button>} />
+      <CoachSection day={day} actions={canManageList && <Button variant="outlined" disabled={pending} onClick={() => void run(() => api.post(`${url}/reopen`), 'Lista reaberta.')}>Reabrir lista</Button>} />
       {isChoosing && !isRedoing && (
         <Section
           title="Times montados" icon="groups" description={`${nameOf(partner)} escolhe um time; ${nameOf(coach)} vai para o outro.`}
           actions={canAssignSides && <Button variant="outlined" onClick={() => setIsRedoing(true)}>Editar times</Button>}
         >
           <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-            {(['A', 'B'] as const).map((side) => (
+            {SIDES.map((side) => (
               <SideCard key={side} day={day} championship={championship} side={side} entries={others.filter((e) => e.side === side)}>
-                {canChooseSide && <Button fullWidth disabled={pending} backgroundColor={sideColor[side]} hover={{ backgroundColor: sideColor[side] }} onClick={() => void run(() => api.put(`${url}/choice`, { side }), 'Escalação pronta!')}>{isBoard && day.permissions.myEntryId !== partner?.id ? `${nameOf(partner)} escolheu o time ${side}` : `Jogar no time ${side}`}</Button>}
+                {canChooseSide && <Button fullWidth disabled={pending} backgroundColor={teams[side].button.color} textColor={teams[side].button.text} hover={{ backgroundColor: teams[side].button.color }} onClick={() => void run(() => api.put(`${url}/choice`, { side }), 'Escalação pronta!')}>{isBoard && day.permissions.myEntryId !== partner?.id ? `${nameOf(partner)} escolheu ${teams[side].name}` : `Escolher ${teams[side].name}`}</Button>}
               </SideCard>
             ))}
           </Box>
+          <Box sx={{ mt: 2.5 }}><TeamComparison day={day} championship={championship} sides={{ A: others.filter((e) => e.side === 'A'), B: others.filter((e) => e.side === 'B') }} /></Box>
         </Section>
       )}
       {canAssignSides && (!isChoosing || isRedoing) && (
@@ -201,6 +213,7 @@ interface AssignSidesProps extends Props { title: string; description: string; a
 /** Divide os jogadores nos times A e B e mostra os dois se formando. Com a escalação pronta, professor e dupla já aparecem no time deles. */
 function AssignSides({ day, championship, title, description, actions, onSaved }: AssignSidesProps) {
   const { run, pending } = useAction()
+  const teams = teamsOf(day)
   const isReady = day.status === 'LineupReady'
   const isFixed = (entry: GameEntry) => entry.id === day.coachEntryId || entry.id === day.partnerEntryId
   const others = day.playing.filter((e) => !isFixed(e))
@@ -218,18 +231,24 @@ function AssignSides({ day, championship, title, description, actions, onSaved }
           {others.map((entry) => (
             <PlayerRow key={entry.id} entry={entry} scope={scopeOf(day, championship)} end={(
               <ToggleGroup
-                label={`Time de ${nameOf(entry)}`} size="small" value={sides[entry.id] ?? null} options={[{ value: 'A', label: 'A' }, { value: 'B', label: 'B' }]}
-                selectedColor={sideColor[sides[entry.id] ?? 'A']} selectedTextColor="#FFFFFF" onChange={(side) => side && setSides((current) => ({ ...current, [entry.id]: side as Side }))}
+                label={`Time de ${nameOf(entry)}`} size="small" value={sides[entry.id] ?? null} options={SIDES.map((side) => ({ value: side, label: teams[side].short, 'aria-label': teams[side].name }))}
+                selectedColor={teams[sides[entry.id] ?? 'A'].button.color} selectedTextColor={teams[sides[entry.id] ?? 'A'].button.text} onChange={(side) => side && setSides((current) => ({ ...current, [entry.id]: side as Side }))}
               />
             )}>
-              <Typography fontWeight={600}>{nameOf(entry)}</Typography>
-              <Typography fontSize={14} textColor="text.secondary">{[entry.positions.map((p) => positionLabel[p]).join('/'), entry.rating === null ? '' : `nota ${entry.rating}`].filter(Boolean).join(' · ')}</Typography>
+              {/* No celular o texto quebra antes de empurrar os botões A e B para baixo. */}
+              <Box sx={{ minWidth: 0, maxWidth: { xs: 'calc(100vw - 200px)', sm: 'none' } }}>
+                <Typography fontWeight={600}>{nameOf(entry)}</Typography>
+                <PlayerSummary entry={entry} day={day} championship={championship} />
+              </Box>
             </PlayerRow>
           ))}
         </Rows>
-        <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' } }}>
-          {(['A', 'B'] as const).map((side) => <SideCard key={side} day={day} championship={championship} side={side} entries={membersOf(side)} />)}
-        </Box>
+        <Stack sx={{ gap: 2.5, minWidth: 0 }}>
+          <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: 'minmax(0, 1fr)', sm: 'repeat(2, minmax(0, 1fr))' } }}>
+            {SIDES.map((side) => <SideCard key={side} day={day} championship={championship} side={side} entries={membersOf(side)} />)}
+          </Box>
+          <TeamComparison day={day} championship={championship} sides={{ A: membersOf('A'), B: membersOf('B') }} />
+        </Stack>
       </Box>
       <Stack direction="row" sx={{ mt: 2.5, gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
         <Button
@@ -256,6 +275,7 @@ function Lineup({ day, championship }: Props) {
   const [leaving, setLeaving] = useState<string | null>(null)
   const [arriving, setArriving] = useState<string | null>(null)
   const [isEditing, setIsEditing] = useState(false)
+  const teams = teamsOf(day)
   const isFinished = day.status === 'Finished'
   const { isBoard, canAssignSides } = day.permissions
   const playing = new Set(day.playing.map((e) => e.person?.id))
@@ -287,25 +307,25 @@ function Lineup({ day, championship }: Props) {
       )}
       {!isEditing && (
         <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-          {(['A', 'B'] as const).map((side) => <SideCard key={side} day={day} championship={championship} side={side} entries={day.playing.filter((e) => e.side === side)} />)}
+          {SIDES.map((side) => <SideCard key={side} day={day} championship={championship} side={side} entries={day.playing.filter((e) => e.side === side)} />)}
         </Box>
       )}
       {dialog === 'result' && (
-        <FormModal {...form} title="Placar" submitLabel="Salvar placar" disabled={scoreA === null || scoreB === null || (!day.allowsDraw && scoreA === scoreB)} onSubmit={() => submit(() => api.put(`${url}/result`, { scoreA, scoreB }), 'Placar salvo. A classificação foi atualizada.')}>
-          <NumberField label={`Time A (${unit})`} min={0} max={300} value={scoreA} onChange={setScoreA} />
-          <NumberField label={`Time B (${unit})`} min={0} max={300} value={scoreB} onChange={setScoreB} helperText={day.allowsDraw ? undefined : 'Esta modalidade não tem empate.'} />
-        </FormModal>
+        <FormDrawer {...form} title="Placar" submitLabel="Salvar placar" disabled={scoreA === null || scoreB === null || (!day.allowsDraw && scoreA === scoreB)} onSubmit={() => submit(() => api.put(`${url}/result`, { scoreA, scoreB }), 'Placar salvo. A classificação foi atualizada.')}>
+          <NumberField label={`${teams.A.name} (${unit})`} min={0} max={300} value={scoreA} onChange={setScoreA} />
+          <NumberField label={`${teams.B.name} (${unit})`} min={0} max={300} value={scoreB} onChange={setScoreB} helperText={day.allowsDraw ? undefined : 'Esta modalidade não tem empate.'} />
+        </FormDrawer>
       )}
       {dialog === 'replace' && (
-        <FormModal {...form} title="Trocar jogador" submitLabel="Trocar" disabled={!leaving || !arriving} onSubmit={() => submit(() => api.post(`${url}/replacements`, { entryId: leaving, personId: arriving }), 'Jogador trocado.')}>
-          <Select label="Quem sai" searchable value={leaving} onChange={setLeaving} options={day.playing.map((e) => ({ value: e.id, label: `${nameOf(e)} (time ${e.side})` }))} />
+        <FormDrawer {...form} title="Trocar jogador" submitLabel="Trocar" disabled={!leaving || !arriving} onSubmit={() => submit(() => api.post(`${url}/replacements`, { entryId: leaving, personId: arriving }), 'Jogador trocado.')}>
+          <Select label="Quem sai" searchable value={leaving} onChange={setLeaving} options={day.playing.map((e) => ({ value: e.id, label: `${nameOf(e)} (${teams[e.side ?? 'A'].name})` }))} />
           <Select label="Quem entra no lugar" searchable value={arriving} onChange={setArriving} options={(championship?.roster ?? []).filter((p) => !playing.has(p.person.id)).map((p) => ({ value: p.person.id, label: p.person.name }))} />
-        </FormModal>
+        </FormDrawer>
       )}
       {dialog === 'cancel' && (
-        <FormModal {...form} danger title="Cancelar o jogo" submitLabel="Cancelar jogo" onSubmit={() => submit(() => api.post(`${url}/cancel`), 'Jogo cancelado.')}>
+        <FormDrawer {...form} danger title="Cancelar o jogo" submitLabel="Cancelar jogo" onSubmit={() => submit(() => api.post(`${url}/cancel`), 'Jogo cancelado.')}>
           <Typography>A escalação é descartada e ninguém pontua.</Typography>
-        </FormModal>
+        </FormDrawer>
       )}
     </>
   )
@@ -314,13 +334,14 @@ function Lineup({ day, championship }: Props) {
 /** Placar do jogo encerrado. Jogo antigo importado pode ter só o saldo. */
 function Scoreboard({ day, children }: { day: GameDayDetails; children?: React.ReactNode }) {
   const hasScore = day.scoreA !== null && day.scoreB !== null
-  const team = (side: Side) => <Typography fontSize={18} fontWeight={700} textColor={sideColor[side]}>Time {side}</Typography>
+  const teams = teamsOf(day)
+  const team = (side: Side) => <Typography fontSize={18} fontWeight={700} textColor={teams[side].ink}>{teams[side].name}</Typography>
   return (
     <Box sx={{ mb: 2.5 }}>
       <Card padding={20} borderRadius={16}>
         <Stack direction="row" sx={{ gap: { xs: 2, sm: 4 }, alignItems: 'center', justifyContent: 'center' }}>
           {hasScore && team('A')}
-          <Typography fontSize={44} fontWeight={700}>{formatResult(day)}</Typography>
+          <Typography fontSize={44} fontWeight={700}>{formatResult(day, teams)}</Typography>
           {hasScore && team('B')}
         </Stack>
         {children && <Box sx={{ mt: 1, textAlign: 'center' }}>{children}</Box>}
@@ -330,15 +351,16 @@ function Scoreboard({ day, children }: { day: GameDayDetails; children?: React.R
 }
 
 function SideCard({ day, championship, side, entries, children }: Props & { side: Side; entries: GameEntry[]; children?: React.ReactNode }) {
+  const team = teamsOf(day)[side]
   return (
     <Card padding={0} borderRadius={16}>
-      <Stack direction="row" sx={{ px: 2, py: 1.5, justifyContent: 'space-between', alignItems: 'center', bgcolor: sideColor[side] }}>
-        <Typography component="h3" fontSize={18} fontWeight={700} textColor="#FFFFFF">Time {side}</Typography>
-        <Typography fontSize={14} textColor="#FFFFFF">{entries.length} {entries.length === 1 ? 'jogador' : 'jogadores'}</Typography>
+      <Stack direction="row" sx={{ px: 2, py: 1.5, gap: 1, justifyContent: 'space-between', alignItems: 'center', bgcolor: team.color, borderBottom: '1px solid', borderColor: 'divider' }}>
+        <Typography component="h3" fontSize={18} fontWeight={700} textColor={team.text}>{team.name}</Typography>
+        <Typography fontSize={14} textColor={team.text}>{entries.length} {entries.length === 1 ? 'jogador' : 'jogadores'}</Typography>
       </Stack>
       <Box sx={{ p: 2 }}>
         {entries.length === 0 && <Typography textColor="text.secondary">Ninguém ainda.</Typography>}
-        <Rows label={`Time ${side}`}>
+        <Rows label={team.name}>
           {entries.map((entry) => (
             <PlayerRow key={entry.id} entry={entry} scope={scopeOf(day, championship)}>
               <Typography fontWeight={600}>{nameOf(entry)}</Typography>

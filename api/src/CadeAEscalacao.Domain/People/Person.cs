@@ -59,7 +59,13 @@ public sealed class Person : AggregateRoot
     /// <summary>Conta de login. Nulo para quem joga sem cadastro.</summary>
     public Guid? UserId { get; private set; }
 
+    /// <summary>Onde está a foto no armazenamento. Sem foto, é nulo.</summary>
+    public string? PhotoPath { get; private set; }
+
     public bool HasAccount => UserId is not null;
+
+    /// <summary>Já preencheu o cadastro. Quem tem conta mas ainda não preencheu vai para a tela de completar.</summary>
+    public bool HasProfile => FirstName is not null;
 
     public static Person CreateWithoutAccount(string nickname) => new(Guard.Text(nickname, "Apelido", 40));
 
@@ -68,6 +74,14 @@ public sealed class Person : AggregateRoot
         var person = new Person(null) { UserId = userId, Email = email };
         person.UpdateProfile(profile, today);
         return person;
+    }
+
+    /// <summary>Troca ou tira a foto. Devolve a anterior, para a imagem dela ser apagada.</summary>
+    public string? ChangePhoto(string? path)
+    {
+        var previous = PhotoPath;
+        PhotoPath = path;
+        return previous;
     }
 
     /// <summary>Idade em anos completos, ou nulo sem cadastro.</summary>

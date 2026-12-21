@@ -8,7 +8,8 @@ import type { Award, ChampionshipAwards, GameAwards } from '../../api/types'
 import { Async } from '../../components/Async'
 import { CardGrid, Section } from '../../components/Section'
 import { formatDate } from '../../lib/format'
-import { awardColor, otherColor, seriesColors, surface } from '../../theme/tessera'
+import { useBrand } from '../../theme/brand'
+import { awardColor, otherColor, seriesColors } from '../../theme/tessera'
 import type { ChampionshipTabProps } from './ChampionshipPage'
 
 type AwardKind = 'best' | 'worst'
@@ -86,6 +87,7 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 
 /** Barras em ordem: quem foi eleito mais vezes. */
 function Ranking({ kind, people }: { kind: AwardKind; people: Tally[] }) {
+  const { surface } = useBrand()
   const hidden = people.length - MAX_RANKED
   return (
     <Panel title={`${titles[kind]} do ano`}>
@@ -121,6 +123,7 @@ function ByMonth({ kind, games, people, colorOf }: { kind: AwardKind; games: Gam
 
 /** Um cartão por jogo, do primeiro ao último do ano. */
 function GameByGame({ games }: { games: GameAwards[] }) {
+  const { surface } = useBrand()
   return (
     <Box>
       <Typography component="h3" fontSize={16} fontWeight={700}>Jogo a jogo</Typography>

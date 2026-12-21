@@ -11,12 +11,13 @@ public sealed class ForbiddenException(string message) : Exception(message);
 /// <summary>Como a pessoa aparece nas listas. Os dados físicos só saem na ficha do campeonato; o e-mail e o nascimento, nunca.</summary>
 /// <param name="Name">Apelido ou, sem ele, nome completo.</param>
 /// <param name="FullName">Nulo quando não há cadastro ou quando já é o <paramref name="Name"/>.</param>
-public sealed record PersonDto(Guid Id, string Name, string? FullName, bool HasAccount)
+public sealed record PersonDto(Guid Id, string Name, string? FullName, string? PhotoUrl, bool HasAccount)
 {
-    public static PersonDto From(Person person) => new(
+    public static PersonDto From(Person person, IImageStorage images) => new(
         person.Id,
         person.DisplayName,
         person.FirstName is null || person.Nickname is null ? null : $"{person.FirstName} {person.LastName}",
+        person.PhotoPath is { } path ? images.UrlOf(path) : null,
         person.HasAccount);
 }
 
@@ -46,10 +47,10 @@ public sealed class ClubAccess(ICurrentUser user, IPersonRepository people, IClu
     }
 }
 
-/// <summary>Busca os nomes de várias pessoas de uma vez.</summary>
+/// <summary>Busca os nomes e as fotos de várias pessoas de uma vez.</summary>
 public static class PeopleLookup
 {
     public static async Task<IReadOnlyDictionary<Guid, PersonDto>> NamesAsync(
-        this IPersonRepository people, IEnumerable<Guid> ids, CancellationToken ct) =>
-        (await people.ListAsync([.. ids.Distinct()], ct)).ToDictionary(p => p.Id, PersonDto.From);
+        this IPersonRepository people, IEnumerable<Guid> ids, IImageStorage images, CancellationToken ct) =>
+        (await people.ListAsync([.. ids.Distinct()], ct)).ToDictionary(p => p.Id, p => PersonDto.From(p, images));
 }

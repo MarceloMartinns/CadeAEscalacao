@@ -15,6 +15,8 @@ internal sealed record RotationRequest(IReadOnlyList<Guid> PersonIds);
 
 internal sealed record OpenGameDayRequest(DateOnly Date, Guid CoachPersonId, IReadOnlyList<Guid> AbsentPersonIds);
 
+internal sealed record GameDateRequest(DateOnly Date);
+
 internal sealed record SignUpRequest(IReadOnlyList<Guid>? PersonIds = null);
 
 internal sealed record EntryIdRequest(Guid EntryId);
@@ -93,6 +95,8 @@ internal static class GameDayEndpoints
         var day = api.MapGroup("/game-days/{id:guid}");
         day.MapGet("/", (Guid id, GameDayService service, CancellationToken ct) => service.GetAsync(id, ct));
         day.MapDelete("/", (Guid id, GameDayService service, CancellationToken ct) => service.DeleteAsync(id, ct));
+        day.MapPut("/date", (Guid id, GameDateRequest request, GameDayService service, CancellationToken ct) =>
+            service.RescheduleAsync(id, request.Date, ct));
         day.MapPost("/entries", (Guid id, SignUpRequest request, GameDayService service, CancellationToken ct) =>
             service.SignUpAsync(id, request.PersonIds, ct));
         day.MapDelete("/entries/{entryId:guid}", (Guid id, Guid entryId, GameDayService service, CancellationToken ct) =>
