@@ -10,7 +10,7 @@ vi.mock('@tessera-ts/assets', async (original) => ({ ...await original<typeof im
 
 afterEach(() => vi.useRealTimers())
 
-const noAwards: ChampionshipAwards = { year: 2026, years: [2026], games: [], hiddenGames: 1 }
+const noAwards: ChampionshipAwards = { games: [], hiddenGames: 1 }
 const withAwards: ChampionshipAwards = {
   ...noAwards, hiddenGames: 0,
   games: [{ gameDayId: 'g1', date: '2026-12-13', isOpen: true, best: { people: [bia], votes: 1 }, worst: { people: [caio], votes: 1 } }],
@@ -23,7 +23,7 @@ describe('atualização das telas', () => {
     signIn()
     serve({
       'GET /api/championships/k1': championship(),
-      'GET /api/championships/k1/awards': () => (hasVoted ? withAwards : noAwards),
+      'GET /api/championships/k1/awards?seasonId=s1': () => (hasVoted ? withAwards : noAwards),
       'GET /api/championships/k1/game-days': [gameSummary()],
       'GET /api/game-days/g1/voting': () => voting(hasVoted ? { hasVoted, ballots: 1, myBestEntryId: 'e-bia' } : {}),
       'POST /api/game-days/g1/ballot': () => { hasVoted = true },
@@ -45,7 +45,7 @@ describe('atualização das telas', () => {
     // A API demora: enquanto isso a aba mostra o carregamento, e nunca a resposta de antes do voto.
     const realFetch = fetch
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      if (url.endsWith('/awards')) await new Promise<void>((resolve) => { answerAwards = resolve })
+      if (url.includes('/awards')) await new Promise<void>((resolve) => { answerAwards = resolve })
       return realFetch(url, init)
     })
     await user.click(screen.getByRole('tab', { name: 'Craques e perebas' }))

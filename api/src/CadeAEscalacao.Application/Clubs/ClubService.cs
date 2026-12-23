@@ -1,7 +1,9 @@
 using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Common;
+using CadeAEscalacao.Application.Notifications;
 using CadeAEscalacao.Domain.Clubs;
 using CadeAEscalacao.Domain.Common;
+using CadeAEscalacao.Domain.Notifications;
 using CadeAEscalacao.Domain.People;
 using FluentValidation;
 
@@ -50,6 +52,7 @@ public sealed record SkillDto(Guid Id, string Name);
 public sealed record ClubDetails(
     Guid Id,
     ClubRequest Profile,
+    ClubContact Contact,
     string? CrestUrl,
     Guid MyId,
     ClubRole MyRole,
@@ -62,14 +65,19 @@ public sealed class ClubService(
     ClubAccess access,
     IClubRepository clubs,
     IPersonRepository people,
-    ITeamRepository teams,
     IChampionshipRepository championships,
     IGameDayRepository gameDays,
     IFriendlyRepository friendlies,
     ITournamentRepository tournaments,
     ISkillVoteRepository votes,
+    IClubRecordRepository records,
+    IWagerRepository wagers,
+    IChampionshipBillingRepository billings,
+    ILedgerRepository ledger,
+    IExpenseSplitRepository splits,
     IImageStorage images,
-    IUnitOfWork unitOfWork)
+    IUnitOfWork unitOfWork,
+    INotificationQueue notifications)
 {
     public async Task<IReadOnlyList<ClubSummary>> ListMineAsync(CancellationToken ct)
     {
@@ -91,7 +99,7 @@ public sealed class ClubService(
         var names = await people.NamesAsync(
             club.Members.Select(m => m.PersonId).Concat(requests.Select(r => r.PersonId)).Concat(invitations.Select(i => i.PersonId)), images, ct);
         return new ClubDetails(
-            club.Id, ClubRequest.From(club), CrestUrl(club), me, club.RoleOf(me)!.Value,
+            club.Id, ClubRequest.From(club), club.ContactFor(me), CrestUrl(club), me, club.RoleOf(me)!.Value,
             [.. club.Members.Select(m => new ClubMemberDto(names[m.PersonId], m.Role)).OrderByDescending(m => m.Role).ThenBy(m => m.Person.Name)],
             [.. club.Skills.Select(s => new SkillDto(s.Id, s.Name))],
             [.. requests.Select(r => new JoinRequestDto(r.Id, names[r.PersonId]))],
@@ -109,6 +117,9 @@ public sealed class ClubService(
     public Task UpdateAsync(Guid clubId, ClubRequest request, CancellationToken ct) =>
         AsBoardAsync(clubId, club => club.UpdateProfile(request.ToDomain()), ct);
 
+    public Task UpdateContactAsync(Guid clubId, ClubContact contact, CancellationToken ct) =>
+        AsBoardAsync(clubId, club => club.UpdateContact(contact), ct);
+
     public async Task SetCrestAsync(Guid clubId, Stream image, CancellationToken ct)
     {
         var (club, _) = await access.BoardAsync(clubId, ct);
@@ -122,15 +133,15 @@ public sealed class ClubService(
     public async Task RemoveCrestAsync(Guid clubId, CancellationToken ct) =>
         await ReplaceCrestAsync((await access.BoardAsync(clubId, ct)).Club, null, ct);
 
-    /// <summary>Exclui o clube com campeonatos, jogos e equipes. Bloqueado se houver disputa com outros clubes.</summary>
+    /// <summary>Exclui o clube com campeonatos internos e jogos. Bloqueado se houver disputa com outros clubes.</summary>
     public async Task DeleteAsync(Guid clubId, CancellationToken ct)
     {
         var (club, _) = await access.PresidentAsync(clubId, ct);
-        var sharesTournament = (await tournaments.ListByClubsAsync([clubId], ct)).Count > 0;
+        var sharesTournament = await tournaments.HasClubAsync(clubId, ct);
         var sharesFriendly = (await friendlies.ListByClubsAsync([clubId], ct)).Any(f => f.OpponentClubId is not null);
         if (sharesTournament || sharesFriendly)
         {
-            throw new DomainException("O clube tem campeonatos por equipe ou amistosos com outros clubes e não pode ser excluído.");
+            throw new DomainException("O clube participa de campeonatos ou amistosos com outros clubes e não pode ser excluído.");
         }
 
         clubs.Remove(club);
@@ -178,6 +189,12 @@ public sealed class ClubService(
         }
 
         await unitOfWork.SaveAsync(ct);
+        if (!joined)
+        {
+            notifications.Enqueue(new Notification(
+                [personId], NotificationKind.ClubMembership, $"Convite do {club.Name}", "Você foi convidado para entrar no clube. Responda no Início.", "/"));
+        }
+
         return joined;
     }
 
@@ -226,9 +243,9 @@ public sealed class ClubService(
             }
         }
 
-        foreach (var team in await teams.ListByClubAsync(clubId, ct))
+        foreach (var tournament in await tournaments.ListInternalAsync(clubId, ct))
         {
-            team.RemovePlayer(personId);
+            tournament.RemovePlayer(personId);
         }
 
         await unitOfWork.SaveAsync(ct);
@@ -265,8 +282,15 @@ public sealed class ClubService(
     public async Task RequestToJoinAsync(Guid clubId, CancellationToken ct)
     {
         var me = await access.MyIdAsync(ct);
-        (await clubs.GetAsync(clubId, ct)).RequestToJoin(me);
+        var club = await clubs.GetAsync(clubId, ct);
+        club.RequestToJoin(me);
         await unitOfWork.SaveAsync(ct);
+        notifications.Enqueue(new Notification(
+            [.. club.Members.Where(m => club.IsBoard(m.PersonId)).Select(m => m.PersonId)],
+            NotificationKind.ClubMembership,
+            $"Pedido para entrar no {club.Name}",
+            $"{(await people.GetAsync(me, ct)).DisplayName} quer entrar no clube.",
+            $"/clubes/{clubId}?aba=membros"));
     }
 
     /// <summary>
@@ -321,7 +345,15 @@ public sealed class ClubService(
     {
         foreach (var championship in await championships.ListByClubsAsync([clubId], ct))
         {
-            championship.Join(personId);
+            if (!championship.Join(personId))
+            {
+                continue;
+            }
+
+            foreach (var day in await gameDays.ListOpenAsync(championship.Id, ct))
+            {
+                day.FollowRoster(championship);
+            }
         }
     }
 
@@ -345,9 +377,9 @@ public sealed class ClubService(
             day.ReplacePerson(guestId, accountId);
         }
 
-        foreach (var team in await teams.ListByClubAsync(club.Id, ct))
+        foreach (var tournament in await tournaments.ListInternalAsync(club.Id, ct))
         {
-            team.ReplacePerson(guestId, accountId);
+            tournament.ReplacePerson(guestId, accountId);
         }
 
         foreach (var friendly in await friendlies.ListByClubsAsync([club.Id], ct))
@@ -358,6 +390,31 @@ public sealed class ClubService(
         foreach (var vote in (await votes.ListByClubAsync(club.Id, ct)).Where(v => v.TargetId == guestId))
         {
             vote.ReplaceTarget(accountId);
+        }
+
+        foreach (var record in await records.ListByClubAsync(club.Id, ct))
+        {
+            record.ReplacePerson(guestId, accountId);
+        }
+
+        foreach (var wager in await wagers.ListByClubAsync(club.Id, ct))
+        {
+            wager.ReplacePerson(guestId, accountId);
+        }
+
+        foreach (var billing in await billings.ListByClubAsync(club.Id, ct))
+        {
+            billing.ReplacePerson(guestId, accountId);
+        }
+
+        foreach (var entry in (await ledger.ListByClubAsync(club.Id, ct)).Where(e => e.PersonId == guestId))
+        {
+            entry.ReplacePerson(accountId);
+        }
+
+        foreach (var split in await splits.ListByClubAsync(club.Id, ct))
+        {
+            split.ReplacePerson(guestId, accountId);
         }
 
         people.Remove(guest);

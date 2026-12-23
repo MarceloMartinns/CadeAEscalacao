@@ -14,6 +14,27 @@ export function formatLongDate(iso: string) {
 export const formatDateTime = (iso: string) =>
   new Date(iso).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 
+/** Valor em reais; negativo é dívida. */
+export const formatMoney = (value: number) => value.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
+
+/** Dia e mês, para listas de jogos do mesmo ano. */
+export const formatDay = (iso: string) => iso.slice(5).split('-').reverse().join('/')
+
+/** Dia e dia da semana curtos, para a caixinha de data: "13/12" e "Dom". */
+export function shortDate(iso: string) {
+  const weekday = parseDate(iso).toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')
+  return { weekday: weekday.charAt(0).toUpperCase() + weekday.slice(1), day: formatDay(iso) }
+}
+
+/** "2026-12" vira "dezembro de 2026". */
+export const formatMonth = (month: string) => parseDate(`${month}-01`).toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+
+/** Anda pelos meses: "2026-12" mais 1 é "2027-01". */
+export function addMonths(month: string, count: number) {
+  const [year, number] = month.split('-').map(Number)
+  return toIsoDate(new Date(year, number - 1 + count, 1)).slice(0, 7)
+}
+
 export const formatPercent = (value: number) => `${value.toLocaleString('pt-BR', { minimumFractionDigits: 1 })}%`
 
 export const formatSigned = (value: number) => (value > 0 ? `+${value}` : String(value).replace('-', '−'))

@@ -1,7 +1,7 @@
 import Box from '@mui/material/Box'
-import { ColorPicker, RadioGroup, Select, TextField, Typography } from '@tessera-ts/assets'
+import { ColorPicker, RadioGroup, Select, Switch, TextField, Typography } from '@tessera-ts/assets'
 import { useState } from 'react'
-import type { ClubDetails, ClubProfile, Modality } from '../../api/types'
+import type { ClubContact, ClubDetails, ClubProfile, Modality } from '../../api/types'
 import { ClubCrest } from '../../components/ClubAvatar'
 import { FormDrawer } from '../../components/SideDrawer'
 import { ImageField } from '../../components/ImageField'
@@ -13,6 +13,7 @@ import { modalityLabel, optionsOf } from '../../lib/labels'
 import { clubBrand } from '../../theme/brand'
 
 const newClub: ClubProfile = { name: '', nickname: '', colors: ['#166534'], country: 'BR', region: null, modalities: [], isPublic: true }
+const noContact: ClubContact = { pixKey: null, contact: null, isContactHidden: false }
 const colorLabels = ['Cor principal', 'Segunda cor', 'Terceira cor']
 const visibilityOptions = [
   { value: 'public', label: 'Público: aparece na busca do menu Clubes' },
@@ -21,6 +22,8 @@ const visibilityOptions = [
 
 export interface ClubChanges {
   profile: ClubProfile
+  /** Só vem quando mudou. */
+  contact?: ClubContact
   crest: ImageChange
   /** Só vem quando o presidente mudou a lista. */
   vicePresidentIds?: string[]
@@ -40,6 +43,7 @@ interface Props {
 export function ClubForm({ title, submitLabel, club, pending, onClose, onSubmit }: Props) {
   const crestUrl = club?.crestUrl ?? null
   const [form, setForm] = useState(club?.profile ?? newClub)
+  const [contact, setContact] = useState(club?.contact ?? noContact)
   const [crest, setCrest] = useState<ImageChange>()
   const [vicePresidentIds, setVicePresidentIds] = useState<string[]>()
   const currentVices = (club?.members ?? []).filter(({ role }) => role === 'VicePresident').map(({ person }) => person.id)
@@ -59,7 +63,11 @@ export function ClubForm({ title, submitLabel, club, pending, onClose, onSubmit 
   return (
     <FormDrawer
       title={title} submitLabel={submitLabel} pending={pending} disabled={!isComplete} onClose={onClose}
-      onSubmit={() => onSubmit({ profile: { ...form, region: form.region?.trim() || null }, crest, vicePresidentIds })}
+      onSubmit={() => {
+        const next = { ...contact, pixKey: contact.pixKey?.trim() || null, contact: contact.contact?.trim() || null }
+        const isChanged = JSON.stringify(next) !== JSON.stringify({ ...next, ...(club?.contact ?? noContact) })
+        onSubmit({ profile: { ...form, region: form.region?.trim() || null }, contact: isChanged ? next : undefined, crest, vicePresidentIds })
+      }}
     >
       <TextField label="Nome do clube" required autoFocus value={form.name} onChange={(value) => set({ name: value })} maxLength={80} />
       <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
@@ -75,6 +83,10 @@ export function ClubForm({ title, submitLabel, club, pending, onClose, onSubmit 
         label="Quem encontra o clube" options={visibilityOptions} value={form.isPublic ? 'public' : 'private'}
         onChange={(value) => set({ isPublic: value === 'public' })}
       />
+      <Typography component="h3" fontWeight={700}>Pagamento e contato</Typography>
+      <TextField label="Chave Pix" value={contact.pixKey ?? ''} onChange={(pixKey) => setContact({ ...contact, pixKey })} maxLength={140} helperText="Opcional. Aparece para todos os membros, na aba Pagamentos." />
+      <TextField label="Contato" value={contact.contact ?? ''} onChange={(text) => setContact({ ...contact, contact: text })} maxLength={140} helperText="Opcional. Telefone, WhatsApp ou e-mail de quem cuida do clube." />
+      <Switch label="Não mostrar o contato aos membros" checked={contact.isContactHidden} onChange={(isContactHidden) => setContact({ ...contact, isContactHidden })} />
       {club?.myRole === 'President' && (
         <Select
           label="Vice-presidentes" multiple searchable value={vicePresidentIds ?? currentVices} onChange={setVicePresidentIds}

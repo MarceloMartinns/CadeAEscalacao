@@ -1,11 +1,16 @@
 using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Common;
+using CadeAEscalacao.Domain.Bets;
 using CadeAEscalacao.Domain.Championships;
 using CadeAEscalacao.Domain.Clubs;
 using CadeAEscalacao.Domain.Common;
+using CadeAEscalacao.Domain.Finance;
+using CadeAEscalacao.Domain.Forum;
 using CadeAEscalacao.Domain.Friendlies;
 using CadeAEscalacao.Domain.GameDays;
+using CadeAEscalacao.Domain.Notifications;
 using CadeAEscalacao.Domain.People;
+using CadeAEscalacao.Domain.Records;
 using CadeAEscalacao.Domain.Tournaments;
 using Microsoft.EntityFrameworkCore;
 
@@ -66,12 +71,6 @@ internal sealed class SkillVoteRepository(AppDbContext db) : ISkillVoteRepositor
         await db.SkillVotes.Where(v => v.ClubId == clubId).ToListAsync(ct);
 }
 
-internal sealed class TeamRepository(AppDbContext db) : Repository<Team>(db, "Equipe não encontrada."), ITeamRepository
-{
-    public async Task<IReadOnlyList<Team>> ListByClubAsync(Guid clubId, CancellationToken ct) =>
-        await Set.Where(t => t.ClubId == clubId).ToListAsync(ct);
-}
-
 internal sealed class ChampionshipRepository(AppDbContext db)
     : Repository<Championship>(db, "Campeonato não encontrado."), IChampionshipRepository
 {
@@ -83,6 +82,9 @@ internal sealed class GameDayRepository(AppDbContext db) : Repository<GameDay>(d
 {
     public async Task<IReadOnlyList<GameDay>> ListByChampionshipsAsync(IReadOnlyCollection<Guid> championshipIds, CancellationToken ct) =>
         championshipIds.Count == 0 ? [] : await Set.Where(d => championshipIds.Contains(d.ChampionshipId)).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<GameDay>> ListOpenAsync(Guid championshipId, CancellationToken ct) =>
+        await Set.Where(d => d.ChampionshipId == championshipId && (d.Status == GameDayStatus.ListOpen || d.Status == GameDayStatus.Drafting)).ToListAsync(ct);
 }
 
 internal sealed class GameBallotRepository(AppDbContext db) : Repository<GameBallot>(db, "Voto não encontrado."), IGameBallotRepository
@@ -94,8 +96,28 @@ internal sealed class GameBallotRepository(AppDbContext db) : Repository<GameBal
 internal sealed class TournamentRepository(AppDbContext db)
     : Repository<Tournament>(db, "Campeonato não encontrado."), ITournamentRepository
 {
-    public async Task<IReadOnlyList<Tournament>> ListByClubsAsync(IReadOnlyCollection<Guid> clubIds, CancellationToken ct) =>
-        clubIds.Count == 0 ? [] : await Set.Where(t => t.Invitations.Any(i => clubIds.Contains(i.ClubId))).ToListAsync(ct);
+    public async Task<IReadOnlyList<Tournament>> ListInternalAsync(Guid clubId, CancellationToken ct) =>
+        await Set.Where(t => t.ClubId == clubId).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Tournament>> ListOpenOfAsync(Guid personId, IReadOnlyCollection<Guid> clubIds, CancellationToken ct) =>
+        await Set.Where(t => t.ClubId == null && (t.Organizers.Any(o => o.PersonId == personId)
+            || t.Players.Any(p => p.PersonId == personId)
+            || t.Entrants.Any(e => e.PersonId == personId || clubIds.Contains(e.ClubId!.Value)))).ToListAsync(ct);
+
+    public async Task<IReadOnlyList<Tournament>> SearchPublicAsync(string text, CancellationToken ct) =>
+        await Set.Where(t => t.IsPublic && (t.Name.ToLower().Contains(text.ToLower()) || (t.Sport != null && t.Sport.ToLower().Contains(text.ToLower()))))
+            .OrderByDescending(t => t.Id).Take(50).ToListAsync(ct);
+
+    public Task<bool> HasClubAsync(Guid clubId, CancellationToken ct) => Set.AnyAsync(t => t.Entrants.Any(e => e.ClubId == clubId), ct);
+}
+
+internal sealed class PushDeviceRepository(AppDbContext db) : Repository<PushDevice>(db, "Aparelho não encontrado."), IPushDeviceRepository
+{
+    public Task<PushDevice?> FindByEndpointAsync(string endpoint, CancellationToken ct) =>
+        Set.FirstOrDefaultAsync(d => d.Endpoint == endpoint, ct);
+
+    public async Task<IReadOnlyList<PushDevice>> ListByPeopleAsync(IReadOnlyCollection<Guid> personIds, CancellationToken ct) =>
+        personIds.Count == 0 ? [] : await Set.Where(d => personIds.Contains(d.PersonId)).ToListAsync(ct);
 }
 
 internal sealed class FriendlyRepository(AppDbContext db) : Repository<Friendly>(db, "Amistoso não encontrado."), IFriendlyRepository
@@ -104,4 +126,44 @@ internal sealed class FriendlyRepository(AppDbContext db) : Repository<Friendly>
         clubIds.Count == 0
             ? []
             : await Set.Where(f => clubIds.Contains(f.ClubId) || clubIds.Contains(f.OpponentClubId!.Value)).ToListAsync(ct);
+}
+
+internal sealed class TopicRepository(AppDbContext db) : Repository<Topic>(db, "Tópico não encontrado."), ITopicRepository
+{
+    public async Task<IReadOnlyList<Topic>> ListByClubAsync(Guid clubId, CancellationToken ct) =>
+        await Set.Where(t => t.ClubId == clubId).ToListAsync(ct);
+}
+
+internal sealed class ClubRecordRepository(AppDbContext db) : Repository<ClubRecord>(db, "Recorde não encontrado."), IClubRecordRepository
+{
+    public async Task<IReadOnlyList<ClubRecord>> ListByClubAsync(Guid clubId, CancellationToken ct) =>
+        await Set.Where(r => r.ClubId == clubId).ToListAsync(ct);
+}
+
+internal sealed class ChampionshipBillingRepository(AppDbContext db) : Repository<ChampionshipBilling>(db, "Cobrança não encontrada."), IChampionshipBillingRepository
+{
+    public async Task<IReadOnlyList<ChampionshipBilling>> ListByClubAsync(Guid clubId, CancellationToken ct) =>
+        await Set.Where(x => x.ClubId == clubId).ToListAsync(ct);
+}
+
+internal sealed class LedgerRepository(AppDbContext db) : Repository<LedgerEntry>(db, "Lançamento não encontrado."), ILedgerRepository
+{
+    public async Task<IReadOnlyList<LedgerEntry>> ListByClubAsync(Guid clubId, CancellationToken ct) =>
+        await Set.Where(x => x.ClubId == clubId).ToListAsync(ct);
+}
+
+internal sealed class ExpenseSplitRepository(AppDbContext db) : Repository<ExpenseSplit>(db, "Rateio não encontrado."), IExpenseSplitRepository
+{
+    public async Task<IReadOnlyList<ExpenseSplit>> ListByClubAsync(Guid clubId, CancellationToken ct) =>
+        await Set.Where(x => x.ClubId == clubId).ToListAsync(ct);
+}
+
+internal sealed class WagerRepository(AppDbContext db) : IWagerRepository
+{
+    public void Add(Wager wager) => db.Wagers.Add(wager);
+
+    public void Remove(Wager wager) => db.Wagers.Remove(wager);
+
+    public async Task<IReadOnlyList<Wager>> ListByClubAsync(Guid clubId, CancellationToken ct) =>
+        await db.Wagers.Where(w => w.ClubId == clubId).ToListAsync(ct);
 }

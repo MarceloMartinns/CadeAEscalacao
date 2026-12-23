@@ -89,6 +89,26 @@ public sealed class GameDay : AggregateRoot
         return day;
     }
 
+    /// <summary>
+    /// Leva ao jogo que já está aberto o que mudou no elenco depois: o mensalista novo ou que voltou entra na lista,
+    /// e a dupla formada agora vale para o professor que ainda não tem uma. Quem avisou que não vai continua fora.
+    /// </summary>
+    public void FollowRoster(Championship championship)
+    {
+        if (Status == GameDayStatus.ListOpen)
+        {
+            foreach (var player in championship.Roster.Where(p => p.Kind == PlayerKind.Regular && FindByPerson(p.PersonId) is null))
+            {
+                SignUp(championship, player.PersonId);
+            }
+        }
+
+        if (Status is GameDayStatus.ListOpen or GameDayStatus.Drafting)
+        {
+            PartnerEntryId ??= UsualPartner(championship)?.Id;
+        }
+    }
+
     /// <summary>Muda a data, com o resto do jogo como está. Vale também para corrigir a de um jogo encerrado.</summary>
     public void Reschedule(Championship championship, DateOnly date)
     {
@@ -111,13 +131,13 @@ public sealed class GameDay : AggregateRoot
         {
             Guard.Ensure(entry.IsOut, "Este nome já está na lista.");
             entry.Order = NextOrder;
-            entry.IsOut = false;
+            (entry.IsOut, entry.LeftOn) = (false, null);
         }
 
         PartnerEntryId ??= UsualPartner(championship)?.Id;
     }
 
-    public void Withdraw(Guid entryId)
+    public void Withdraw(Guid entryId, DateOnly today)
     {
         EnsureListOpen();
         var entry = GetEntry(entryId);
@@ -129,7 +149,7 @@ public sealed class GameDay : AggregateRoot
             return;
         }
 
-        entry.IsOut = true;
+        (entry.IsOut, entry.LeftOn) = (true, today);
         entry.HasReservedSpot = false;
         if (entryId == CoachEntryId)
         {
@@ -280,7 +300,7 @@ public sealed class GameDay : AggregateRoot
     }
 
     /// <summary>Alguém desistiu depois da escalação: outra pessoa do elenco assume o lugar no mesmo time.</summary>
-    public void ReplacePlayer(Championship championship, Guid leavingEntryId, Guid personId)
+    public void ReplacePlayer(Championship championship, Guid leavingEntryId, Guid personId, DateOnly today)
     {
         Guard.Ensure(Status == GameDayStatus.LineupReady, "Só é possível trocar jogadores com a escalação pronta.");
         var leaving = GetEntry(leavingEntryId);
@@ -294,8 +314,8 @@ public sealed class GameDay : AggregateRoot
             _entries.Add(arriving);
         }
 
-        (arriving.IsOut, arriving.IsPlaying, arriving.Side) = (false, true, leaving.Side);
-        (leaving.IsOut, leaving.IsPlaying, leaving.Side) = (true, false, null);
+        (arriving.IsOut, arriving.LeftOn, arriving.IsPlaying, arriving.Side) = (false, null, true, leaving.Side);
+        (leaving.IsOut, leaving.LeftOn, leaving.IsPlaying, leaving.Side) = (true, today, false, null);
     }
 
     /// <summary>Registra ou corrige o placar.</summary>

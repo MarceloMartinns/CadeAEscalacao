@@ -7,7 +7,8 @@ import { useBrand, type Brand } from '../theme/brand'
 
 interface SectionProps {
   title: string
-  icon?: TemplateIconName
+  /** Um ícone do Tessera ou `$`, que ele não tem. */
+  icon?: TemplateIconName | '$'
   description?: ReactNode
   actions?: ReactNode
   children: ReactNode
@@ -36,9 +37,9 @@ export function Section({ title, icon, description, actions, children }: Section
 }
 
 /** Ícone num quadrado claro, com a cor da identidade. */
-function IconTile({ icon }: { icon: TemplateIconName }) {
+function IconTile({ icon }: { icon: TemplateIconName | '$' }) {
   const { soft, main } = useBrand()
-  return <Avatar name="" decorative size={40} variant="rounded" borderRadius={10} backgroundColor={soft} textColor={main} icon={<TemplateIcon name={icon} size="small" />} />
+  return <Avatar name="" decorative size={40} variant="rounded" borderRadius={10} backgroundColor={soft} textColor={main} icon={icon === '$' ? <Box component="span" sx={{ fontSize: 22, fontWeight: 700, lineHeight: 1 }}>$</Box> : <TemplateIcon name={icon} size="small" />} />
 }
 
 interface LinkCardProps {

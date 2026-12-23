@@ -7,7 +7,7 @@ import { PeriodFields, toPeriod, type PeriodDraft } from '../../components/Perio
 import { RankingFields } from '../../components/RankingFields'
 import { ScoringFields } from '../../components/ScoringFields'
 import { colorSwatches } from '../../lib/colors'
-import { dayLabel, defaultPlayers, modalityOptions, optionsOf, substituteOrderLabel } from '../../lib/labels'
+import { dayLabel, defaultPlayers, hasDraws, modalityOptions, optionsOf, substituteOrderLabel } from '../../lib/labels'
 import { defaultRanking } from '../../lib/ranking'
 import { teamConflicts } from '../../lib/teams'
 
@@ -68,7 +68,7 @@ export function ChampionshipForm({ title, submitLabel, initial, modalities, pend
       </Box>
       <TextField label="Local" value={form.location ?? ''} onChange={(value) => set({ location: value || null })} maxLength={200} />
       <Typography component="h3" fontWeight={700}>Pontos</Typography>
-      <ScoringFields modality={form.modality} value={form.scoring} onChange={(scoring) => set({ scoring })} />
+      <ScoringFields allowsDraw={hasDraws(form.modality)} value={form.scoring} onChange={(scoring) => set({ scoring })} />
       {onCreate && <RankingFields modality={form.modality} value={ranking} onChange={setRanking} />}
       <Box>
         <Typography component="h3" fontWeight={700}>Times</Typography>

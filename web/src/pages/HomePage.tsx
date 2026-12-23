@@ -7,8 +7,9 @@ import type { Home, HomeAlert, HomeGame, Me } from '../api/types'
 import { Async } from '../components/Async'
 import { AttendanceButtons } from '../components/AttendanceButtons'
 import { Page } from '../components/Page'
+import { PushCard } from '../components/PushSettings'
 import { CardGrid, Columns, LinkCard, Section } from '../components/Section'
-import { formatDateTime, formatLongDate, formatPercent, parseDate, toIsoDate } from '../lib/format'
+import { formatDateTime, formatLongDate, formatPercent, shortDate, toIsoDate } from '../lib/format'
 import { friendlyStatusLabel, gameStatusLabel, modalityLabel, spotsText } from '../lib/labels'
 
 const actionText: Record<HomeGame['action'], string | null> = {
@@ -17,16 +18,9 @@ const actionText: Record<HomeGame['action'], string | null> = {
   ChooseSide: 'Escolha em qual time você joga.',
 }
 
-/** Tela em que a diretoria responde à pendência. */
+/** Tela em que a pessoa responde à pendência. */
 const alertTarget = ({ kind, clubId, tournamentId }: HomeAlert) =>
   tournamentId ? `/torneios/${tournamentId}` : `/clubes/${clubId}?aba=${kind === 'FriendlyInvitation' ? 'amistosos' : 'membros'}`
-
-/** "Dom" e "20/12", para a caixinha de data do jogo. */
-function shortDate(iso: string) {
-  const date = parseDate(iso)
-  const weekday = date.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '')
-  return { weekday: weekday.charAt(0).toUpperCase() + weekday.slice(1), day: date.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) }
-}
 
 export function HomePage() {
   const navigate = useNavigate()
@@ -36,6 +30,7 @@ export function HomePage() {
   const name = profile?.nickname ?? profile?.firstName
   return (
     <Page title={name ? `Olá, ${name}` : 'Início'} subtitle={formatLongDate(toIsoDate(new Date()))}>
+      <PushCard />
       <Async query={home}>
         {({ games, friendlies, championships, alerts }) => {
           const unanswered = friendlies.filter((f) => f.isGoing === null)
@@ -44,15 +39,15 @@ export function HomePage() {
             {alerts.length + unanswered.length > 0 && (
               <Stack spacing={1} sx={{ mb: 2.5 }}>
                 {alerts.map((alert, index) => alert.kind === 'ClubInvitation' ? (
-                  <Alert key={index} severity="info" title={alert.clubName}>
+                  <Alert key={index} severity="info" title={alert.title}>
                     {alert.text}
                     <Stack direction="row" sx={{ mt: 1, gap: 1, flexWrap: 'wrap' }}>
-                      <Button size="small" disabled={pending} aria-label={`Aceitar o convite do ${alert.clubName}`} onClick={() => void run(() => api.post(`/api/clubs/${alert.clubId}/invitations/answer`, { accept: true }), `Você agora é do ${alert.clubName}.`)}>Aceitar</Button>
-                      <Button size="small" variant="outlined" disabled={pending} aria-label={`Recusar o convite do ${alert.clubName}`} onClick={() => void run(() => api.post(`/api/clubs/${alert.clubId}/invitations/answer`, { accept: false }), 'Convite recusado.')}>Recusar</Button>
+                      <Button size="small" disabled={pending} aria-label={`Aceitar o convite do ${alert.title}`} onClick={() => void run(() => api.post(`/api/clubs/${alert.clubId}/invitations/answer`, { accept: true }), `Você agora é do ${alert.title}.`)}>Aceitar</Button>
+                      <Button size="small" variant="outlined" disabled={pending} aria-label={`Recusar o convite do ${alert.title}`} onClick={() => void run(() => api.post(`/api/clubs/${alert.clubId}/invitations/answer`, { accept: false }), 'Convite recusado.')}>Recusar</Button>
                     </Stack>
                   </Alert>
                 ) : (
-                  <Alert key={index} severity="info" title={alert.clubName} action={<Button size="small" variant="text" onClick={() => navigate(alertTarget(alert))}>Responder</Button>}>
+                  <Alert key={index} severity="info" title={alert.title} action={<Button size="small" variant="text" onClick={() => navigate(alertTarget(alert))}>Responder</Button>}>
                     {alert.text}
                   </Alert>
                 ))}

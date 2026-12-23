@@ -6,16 +6,24 @@ namespace CadeAEscalacao.Domain.Tests;
 
 public sealed class TournamentTests
 {
-    private static readonly Guid Organizer = Guid.NewGuid();
+    private static readonly Guid Ana = Guid.NewGuid();
+    private static readonly Guid Bia = Guid.NewGuid();
+    private static readonly Guid Caio = Guid.NewGuid();
 
-    private static (Tournament Tournament, Guid[] Teams) Started(
+    private static TournamentSettings Settings(
+        TournamentFormat format = TournamentFormat.League, ScoringRule? scoring = null, bool doubleRound = false, int groups = 2, int qualifiers = 2, bool isPublic = true, bool allowsDraw = true) =>
+        new("Copa de teste", format, scoring ?? ScoringRule.Default, new DateOnly(2026, 8, 1), new DateOnly(2026, 11, 30), doubleRound, groups, qualifiers, null, isPublic, allowsDraw);
+
+    private static TeamSheet Sheet(string name, params Guid[] people) => new(name, "#6D28D9", people, []);
+
+    private static Tournament Open(TournamentKind kind, bool isPublic = true) => Tournament.CreateOpen(Ana, kind, Modality.Futsal, null, Settings(isPublic: isPublic));
+
+    private static (Tournament Tournament, Guid[] Entrants) Started(
         TournamentFormat format, int teams, Modality modality = Modality.Futsal, bool doubleRound = false, int groups = 2, int qualifiers = 2)
     {
-        var tournament = Tournament.Create(Organizer, modality, new TournamentSettings(
-            "Copa de teste", format, ModalityRules.For(modality).TeamScoring, new DateOnly(2026, 8, 1), new DateOnly(2026, 11, 30), doubleRound, groups, qualifiers));
-        var created = Enumerable.Range(1, teams).Select(i => Team.Create(Organizer, $"Equipe {i}", modality, "#6D28D9")).ToList();
-        created.ForEach(tournament.RegisterTeam);
-        Guid[] ids = [.. created.Select(t => t.Id)];
+        var tournament = Tournament.CreateOpen(
+            Ana, TournamentKind.Teams, modality, null, Settings(format, ModalityRules.For(modality).TeamScoring, doubleRound, groups, qualifiers));
+        Guid[] ids = [.. Enumerable.Range(1, teams).Select(i => tournament.AddTeam(Sheet($"Equipe {i}")).Id)];
         tournament.Start(ids);
         return (tournament, ids);
     }
@@ -34,7 +42,7 @@ public sealed class TournamentTests
     /// <summary>Registra todos os resultados possíveis com vitória do mandante.</summary>
     private static void PlayAll(Tournament tournament)
     {
-        while (tournament.Fixtures.FirstOrDefault(f => f is { HasResult: false, HomeTeamId: not null, AwayTeamId: not null }) is { } next)
+        while (tournament.Fixtures.FirstOrDefault(f => f is { HasResult: false, HomeId: not null, AwayId: not null }) is { } next)
         {
             tournament.RegisterResult(next.Id, 2, 0);
         }
@@ -61,12 +69,12 @@ public sealed class TournamentTests
     {
         var (tournament, _) = Started(TournamentFormat.League, 4, doubleRound: true);
         Assert.Equal(12, tournament.Fixtures.Count);
-        Assert.Equal(12, tournament.Fixtures.Select(f => (f.HomeTeamId, f.AwayTeamId)).Distinct().Count());
+        Assert.Equal(12, tournament.Fixtures.Select(f => (f.HomeId, f.AwayId)).Distinct().Count());
 
         PlayAll(tournament);
 
         Assert.Equal(TournamentStatus.Finished, tournament.Status);
-        Assert.Equal(tournament.StandingsOf(null)[0].TeamId, tournament.ChampionTeamId);
+        Assert.Equal(tournament.StandingsOf(null)[0].EntrantId, tournament.ChampionId);
     }
 
     [Theory]
@@ -85,7 +93,7 @@ public sealed class TournamentTests
         Assert.Equal(teams - 1, tournament.Fixtures.Count);
         Assert.All(tournament.Fixtures, f => Assert.True(f.HasResult));
         Assert.Equal(TournamentStatus.Finished, tournament.Status);
-        Assert.NotNull(tournament.ChampionTeamId);
+        Assert.NotNull(tournament.ChampionId);
     }
 
     [Fact]
@@ -97,7 +105,7 @@ public sealed class TournamentTests
 
         tournament.RegisterResult(semifinal.Id, 1, 1, new PenaltyScore(3, 4));
 
-        Assert.Equal(semifinal.AwayTeamId, tournament.Fixtures.Single(f => f.Round == 2).HomeTeamId);
+        Assert.Equal(semifinal.AwayId, tournament.Fixtures.Single(f => f.Round == 2).HomeId);
     }
 
     [Fact]
@@ -110,7 +118,7 @@ public sealed class TournamentTests
         var final = tournament.Fixtures.Single(f => f.Round == 2);
 
         tournament.RegisterResult(first.Id, 0, 1);
-        Assert.Equal(first.AwayTeamId, final.HomeTeamId);
+        Assert.Equal(first.AwayId, final.HomeId);
 
         tournament.RegisterResult(final.Id, 1, 0);
         Assert.Throws<DomainException>(() => tournament.RegisterResult(first.Id, 1, 0));
@@ -128,10 +136,10 @@ public sealed class TournamentTests
 
         tournament.StartKnockout();
 
-        var groupOf = tournament.Teams.ToDictionary(t => t.TeamId, t => t.Group);
+        var groupOf = tournament.Entrants.ToDictionary(e => e.Id, e => e.Group);
         Assert.All(
             tournament.Fixtures.Where(f => f is { IsKnockout: true, Round: 1 }),
-            f => Assert.NotEqual(groupOf[f.HomeTeamId!.Value], groupOf[f.AwayTeamId!.Value]));
+            f => Assert.NotEqual(groupOf[f.HomeId!.Value], groupOf[f.AwayId!.Value]));
         PlayAll(tournament);
         Assert.Equal(TournamentStatus.Finished, tournament.Status);
     }
@@ -147,9 +155,9 @@ public sealed class TournamentTests
 
         tournament.RegisterResult(game.Id, home, away);
 
-        var standings = tournament.StandingsOf(null).ToDictionary(l => l.TeamId, l => l.Points);
-        Assert.Equal(homePoints, standings[game.HomeTeamId!.Value]);
-        Assert.Equal(awayPoints, standings[game.AwayTeamId!.Value]);
+        var standings = tournament.StandingsOf(null).ToDictionary(l => l.EntrantId, l => l.Points);
+        Assert.Equal(homePoints, standings[game.HomeId!.Value]);
+        Assert.Equal(awayPoints, standings[game.AwayId!.Value]);
     }
 
     [Fact]
@@ -163,18 +171,113 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void RegisterTeam_ClubMustAcceptTheInvitationFirst()
+    public void Public_PeopleAskToEnter_AndOnlyTheAcceptedOnesArePutInTheDraw()
     {
-        var guestClub = Guid.NewGuid();
-        var tournament = Tournament.Create(Organizer, Modality.Futsal, new("Copa", TournamentFormat.League, ScoringRule.Default, new DateOnly(2026, 8, 1), new DateOnly(2026, 11, 30)));
-        var team = Team.Create(guestClub, "Visitantes", Modality.Futsal, "#15803D");
-        tournament.Invite(guestClub);
-        Assert.Throws<DomainException>(() => tournament.RegisterTeam(team));
+        var tournament = Open(TournamentKind.Individual);
+        var ana = tournament.Enter(Ana, null);
+        var bia = tournament.Enter(Bia, null);
+        tournament.Enter(Caio, null);
+        var guest = tournament.AddCompetitor("Zeca");
+        Assert.Equal((EntrantStatus.Accepted, EntrantStatus.Requested), (ana.Status, bia.Status));
+        Assert.Throws<DomainException>(() => tournament.Enter(Bia, null));
+        Assert.Throws<DomainException>(() => tournament.AddCompetitor("zeca"));
 
-        tournament.AnswerInvitation(guestClub, accept: true);
-        tournament.RegisterTeam(team);
+        tournament.AcceptRequest(bia.Id);
+        tournament.Start([.. tournament.Competitors.Select(e => e.Id)]);
 
-        Assert.Single(tournament.Teams);
+        Assert.Equal([ana.Id, bia.Id, guest.Id], tournament.Entrants.Select(e => e.Id));
+        Assert.Equal(3, tournament.Fixtures.Count);
     }
 
+    [Fact]
+    public void Private_OnlyTheInvitedEnter_AndAnInvitationAcceptsAPendingRequest()
+    {
+        var tournament = Open(TournamentKind.Individual, isPublic: false);
+        Assert.Throws<DomainException>(() => tournament.Enter(Bia, null));
+        tournament.InvitePerson(Bia);
+        Assert.Throws<DomainException>(() => tournament.InvitePerson(Bia));
+        Assert.Equal(EntrantStatus.Accepted, tournament.Enter(Bia, null).Status);
+
+        var open = Open(TournamentKind.Individual);
+        open.Enter(Bia, null);
+        open.InvitePerson(Bia);
+        Assert.Equal(EntrantStatus.Accepted, open.FindByPerson(Bia)!.Status);
+    }
+
+    [Fact]
+    public void Teams_NobodyPlaysForTwo_AndTheSheetKeepsWhoStays()
+    {
+        var tournament = Open(TournamentKind.Teams);
+        Assert.Throws<DomainException>(() => tournament.Enter(Bia, null));
+        tournament = Open(TournamentKind.Teams);
+        var team = tournament.Enter(Bia, new TeamSheet("Raios", "#15803d", [Bia, Caio], ["Zeca", "zeca", "Davi"]));
+        Assert.Equal("#15803D", team.Color);
+        Assert.Equal(4, tournament.PlayersOf(team.Id).Count());
+        Assert.Throws<DomainException>(() => tournament.AddTeam(Sheet("Trovões", Caio)));
+
+        var before = tournament.PlayersOf(team.Id).Single(p => p.PersonId == Caio).Id;
+        tournament.UpdateTeam(team.Id, new TeamSheet("Raios FC", "#15803D", [Caio], ["Davi"]));
+
+        Assert.Equal(before, tournament.PlayersOf(team.Id).Single(p => p.PersonId == Caio).Id);
+        Assert.Equal([null, "Davi"], tournament.PlayersOf(team.Id).Select(p => p.Name).Order());
+        tournament.RemoveEntrant(team.Id);
+        Assert.Empty(tournament.Players);
+    }
+
+    [Fact]
+    public void Clubs_AreInvitedOrAsk_AndPeopleDoNotEnterAlone()
+    {
+        var (home, away) = (Guid.NewGuid(), Guid.NewGuid());
+        var tournament = Open(TournamentKind.Clubs);
+        tournament.InviteClub(home);
+
+        Assert.Equal(EntrantStatus.Accepted, tournament.EnterClub(home, Bia).Status);
+        Assert.Equal(EntrantStatus.Requested, tournament.EnterClub(away, Caio).Status);
+        Assert.Throws<DomainException>(() => tournament.Enter(Bia, null));
+        Assert.Throws<DomainException>(() => tournament.InvitePerson(Bia));
+    }
+
+    [Fact]
+    public void OtherSport_NeedsItsName_AndTheCreatorSaysIfItHasDraws()
+    {
+        Assert.Throws<DomainException>(() => Tournament.CreateOpen(Ana, TournamentKind.Individual, null, " ", Settings()));
+        var tournament = Tournament.CreateOpen(Ana, TournamentKind.Individual, null, "Tênis", Settings(allowsDraw: false));
+        tournament.AddCompetitor("Zeca");
+        tournament.AddCompetitor("Davi");
+        tournament.Start([.. tournament.Competitors.Select(e => e.Id)]);
+
+        Assert.Throws<DomainException>(() => tournament.RegisterResult(tournament.Fixtures[0].Id, 1, 1));
+        tournament.RegisterResult(tournament.Fixtures[0].Id, 2, 1);
+        Assert.Equal(TournamentStatus.Finished, tournament.Status);
+    }
+
+    [Fact]
+    public void Organizers_AnyNumber_ButTheCreatorStays()
+    {
+        var tournament = Open(TournamentKind.Teams);
+        tournament.AddOrganizer(Bia);
+        tournament.AddOrganizer(Caio);
+        Assert.Throws<DomainException>(() => tournament.AddOrganizer(Bia));
+
+        tournament.RemoveOrganizer(Bia);
+
+        Assert.Throws<DomainException>(() => tournament.RemoveOrganizer(Ana));
+        Assert.Equal([Ana, Caio], tournament.Organizers.Select(o => o.PersonId));
+    }
+
+    [Fact]
+    public void Internal_BelongsToTheClub_AndNeverOpens()
+    {
+        var club = Club.Create(new ClubProfile("Aurora", "Aurora", ["#166534"], "BR", null, [Modality.Futsal], true), Ana);
+        Assert.Throws<DomainException>(() => Tournament.CreateInternal(club, Modality.Basketball, Settings()));
+        var tournament = Tournament.CreateInternal(club, Modality.Futsal, Settings(isPublic: true));
+
+        Assert.False(tournament.IsPublic);
+        Assert.Throws<DomainException>(() => tournament.Enter(Bia, Sheet("Raios", Bia)));
+        Assert.Throws<DomainException>(() => tournament.InviteClub(Guid.NewGuid()));
+        Assert.Throws<DomainException>(() => tournament.AddOrganizer(Bia));
+        tournament.AddTeam(Sheet("Titulares", Ana, Bia));
+        tournament.AddTeam(Sheet("Reservas", Caio));
+        Assert.Equal(2, tournament.Competitors.Count());
+    }
 }

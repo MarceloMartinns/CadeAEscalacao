@@ -1,6 +1,7 @@
 using CadeAEscalacao.Application.Clubs;
 using CadeAEscalacao.Application.Home;
 using CadeAEscalacao.Application.People;
+using CadeAEscalacao.Domain.Clubs;
 
 namespace CadeAEscalacao.Api.Endpoints;
 
@@ -57,6 +58,7 @@ internal static class ClubEndpoints
         club.MapPut("/", (Guid clubId, ClubRequest request, ClubService service, CancellationToken ct) =>
             service.UpdateAsync(clubId, request, ct));
         club.MapDelete("/", (Guid clubId, ClubService service, CancellationToken ct) => service.DeleteAsync(clubId, ct));
+        club.MapPut("/contact", (Guid clubId, ClubContact request, ClubService service, CancellationToken ct) => service.UpdateContactAsync(clubId, request, ct));
         // O corpo é a própria imagem.
         club.MapPut("/crest", (Guid clubId, Stream image, ClubService service, CancellationToken ct) => service.SetCrestAsync(clubId, image, ct));
         club.MapDelete("/crest", (Guid clubId, ClubService service, CancellationToken ct) => service.RemoveCrestAsync(clubId, ct));
@@ -96,18 +98,6 @@ internal static class ClubEndpoints
         club.MapGet("/votes", (Guid clubId, SkillService service, CancellationToken ct) => service.ListAsync(clubId, ct));
         club.MapPut("/votes/{personId:guid}", (Guid clubId, Guid personId, VoteRequest request, SkillService service, CancellationToken ct) =>
             service.VoteAsync(clubId, personId, request.Scores, ct));
-    }
-}
-
-internal static class TeamEndpoints
-{
-    public static void MapTeamEndpoints(this IEndpointRouteBuilder api)
-    {
-        api.MapGet("/clubs/{clubId:guid}/teams", (Guid clubId, TeamService service, CancellationToken ct) => service.ListAsync(clubId, ct));
-        api.MapPost("/clubs/{clubId:guid}/teams", async (Guid clubId, TeamRequest request, TeamService service, CancellationToken ct) =>
-            new CreatedId(await service.CreateAsync(clubId, request, ct)));
-        api.MapPut("/teams/{teamId:guid}", (Guid teamId, TeamRequest request, TeamService service, CancellationToken ct) =>
-            service.UpdateAsync(teamId, request, ct));
     }
 }
 

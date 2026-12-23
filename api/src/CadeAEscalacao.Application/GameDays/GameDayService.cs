@@ -1,9 +1,11 @@
 using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Common;
+using CadeAEscalacao.Application.Notifications;
 using CadeAEscalacao.Domain.Championships;
 using CadeAEscalacao.Domain.Clubs;
 using CadeAEscalacao.Domain.Common;
 using CadeAEscalacao.Domain.GameDays;
+using CadeAEscalacao.Domain.Notifications;
 
 namespace CadeAEscalacao.Application.GameDays;
 
@@ -41,7 +43,8 @@ public sealed record GameDayDetails(
     GameDayPermissions Permissions);
 
 public sealed class GameDayService(
-    ClubAccess access, IChampionshipRepository championships, IGameDayRepository gameDays, IPersonRepository people, IImageStorage images, IUnitOfWork unitOfWork)
+    ClubAccess access, IChampionshipRepository championships, IGameDayRepository gameDays, IPersonRepository people, IImageStorage images, IUnitOfWork unitOfWork,
+    INotificationQueue notifications, TimeProvider clock)
 {
     public async Task<IReadOnlyList<GameDaySummary>> ListAsync(Guid championshipId, CancellationToken ct)
     {
@@ -97,11 +100,17 @@ public sealed class GameDayService(
         Guid championshipId, DateOnly date, Guid coachId, IReadOnlyList<Guid> absentIds, CancellationToken ct)
     {
         var championship = await championships.GetAsync(championshipId, ct);
-        await access.BoardAsync(championship.ClubId, ct);
+        var (_, me) = await access.BoardAsync(championship.ClubId, ct);
         await EnsureFreeDateAsync(championshipId, date, null, ct);
         var day = GameDay.Open(championship, date, absentIds.ToHashSet(), coachId);
         gameDays.Add(day);
         await unitOfWork.SaveAsync(ct);
+        notifications.Enqueue(new Notification(
+            [.. championship.Roster.Select(p => p.PersonId).Where(id => id != me)],
+            NotificationKind.GameListOpened,
+            $"Lista aberta: {championship.Name}",
+            $"Jogo de {Notification.DateText(date)}. Ponha seu nome na lista.",
+            $"/jogos/{day.Id}"));
         return day.Id;
     }
 
@@ -140,7 +149,7 @@ public sealed class GameDayService(
             EnsureManagesList(c);
         }
 
-        c.Day.Withdraw(entryId);
+        c.Day.Withdraw(entryId, clock.Today());
     }, ct);
 
     public Task AddHiredGoalkeeperAsync(Guid id, CancellationToken ct) => ChangeAsync(id, c =>
@@ -201,11 +210,28 @@ public sealed class GameDayService(
     public Task ReplacePlayerAsync(Guid id, Guid entryId, Guid personId, CancellationToken ct) => ChangeAsync(id, c =>
     {
         EnsureActsAs(c, c.Day.CoachEntryId, "Só quem escala ou a diretoria pode trocar jogadores.");
-        c.Day.ReplacePlayer(c.Championship, entryId, personId);
+        c.Day.ReplacePlayer(c.Championship, entryId, personId, clock.Today());
     }, ct);
 
-    public Task RegisterResultAsync(Guid id, int scoreA, int scoreB, CancellationToken ct) =>
-        AsBoardAsync(id, c => c.Day.RegisterResult(c.Championship.Modality, scoreA, scoreB), ct);
+    /// <summary>Lança o placar. Na primeira vez, avisa quem jogou que a votação abriu; correções do placar não avisam de novo.</summary>
+    public async Task RegisterResultAsync(Guid id, int scoreA, int scoreB, CancellationToken ct)
+    {
+        var context = await LoadAsync(id, ct);
+        EnsureBoard(context);
+        var (day, championship) = (context.Day, context.Championship);
+        var opensVoting = day.Status != GameDayStatus.Finished;
+        day.RegisterResult(championship.Modality, scoreA, scoreB);
+        await unitOfWork.SaveAsync(ct);
+        if (opensVoting)
+        {
+            notifications.Enqueue(new Notification(
+                [.. day.Entries.Where(e => e.IsPlaying && e.PersonId is not null && e.PersonId != context.Me).Select(e => e.PersonId!.Value)],
+                NotificationKind.VotingOpened,
+                $"Votação aberta: {championship.Name}",
+                $"Jogo de {Notification.DateText(day.Date)}: {scoreA} x {scoreB}. Vote nos craques e perebas.",
+                $"/jogos/{day.Id}"));
+        }
+    }
 
     public Task CancelAsync(Guid id, CancellationToken ct) => AsBoardAsync(id, c => c.Day.Cancel(), ct);
 

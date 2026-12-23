@@ -4,26 +4,49 @@ using CadeAEscalacao.Domain.Common;
 namespace CadeAEscalacao.Domain.Tournaments;
 
 /// <summary>
-/// Campeonato por equipe. Um clube organiza e convida outros; cada clube pode inscrever várias equipes,
-/// que podem se enfrentar (ex.: Aurora Roxo x Aurora Verde).
+/// Campeonato com tabela de jogos. O interno é de um clube, só com equipes de membros, e a diretoria cuida de tudo.
+/// O aberto não é de clube nenhum: qualquer pessoa cria, chama outros organizadores e recebe inscrições.
 /// </summary>
 public sealed class Tournament : AggregateRoot
 {
-    private readonly List<ClubInvitation> _invitations = [];
-    private readonly List<TournamentTeam> _teams = [];
+    private const int MaxEntrants = 64;
+
+    private readonly List<TournamentOrganizer> _organizers = [];
+    private readonly List<Entrant> _entrants = [];
+    private readonly List<EntrantPlayer> _players = [];
     private readonly List<Fixture> _fixtures = [];
 
-    private Tournament(Guid organizerClubId, Modality modality)
+    private Tournament(Guid? clubId, Guid? creatorId, TournamentKind kind, Modality? modality, string? sport)
     {
-        OrganizerClubId = organizerClubId;
+        ClubId = clubId;
+        CreatorId = creatorId;
+        Kind = kind;
         Modality = modality;
+        Sport = sport;
     }
 
-    public Guid OrganizerClubId { get; private init; }
+    /// <summary>Clube dono do campeonato interno. Nulo no aberto.</summary>
+    public Guid? ClubId { get; private init; }
 
-    public Modality Modality { get; private init; }
+    /// <summary>Quem criou o campeonato aberto: o único que não pode ser tirado da organização e que pode excluir. Nulo no interno.</summary>
+    public Guid? CreatorId { get; private init; }
+
+    public TournamentKind Kind { get; private init; }
+
+    /// <summary>Nula quando o campeonato aberto é de outro esporte ou jogo, descrito em <see cref="Sport"/>.</summary>
+    public Modality? Modality { get; private init; }
+
+    /// <summary>Nome do esporte ou jogo que não está entre as modalidades (ex.: Tênis).</summary>
+    public string? Sport { get; private init; }
 
     public string Name { get; private set; } = "";
+
+    public string? Description { get; private set; }
+
+    /// <summary>O público aparece na busca e recebe pedidos; o privado, só para quem participa ou foi convidado.</summary>
+    public bool IsPublic { get; private set; }
+
+    public bool AllowsDraw { get; private set; }
 
     public TournamentFormat Format { get; private set; }
 
@@ -41,19 +64,34 @@ public sealed class Tournament : AggregateRoot
 
     public TournamentStatus Status { get; private set; }
 
-    public Guid? ChampionTeamId { get; private set; }
+    public Guid? ChampionId { get; private set; }
 
-    public IReadOnlyList<ClubInvitation> Invitations => _invitations;
+    public IReadOnlyList<TournamentOrganizer> Organizers => _organizers;
 
-    public IReadOnlyList<TournamentTeam> Teams => _teams;
+    public IReadOnlyList<Entrant> Entrants => _entrants;
+
+    /// <summary>Quem joga em cada equipe.</summary>
+    public IReadOnlyList<EntrantPlayer> Players => _players;
 
     public IReadOnlyList<Fixture> Fixtures => _fixtures;
 
-    public static Tournament Create(Guid organizerClubId, Modality modality, TournamentSettings settings)
+    /// <summary>Quem disputa: sem os convites e pedidos esperando resposta.</summary>
+    public IEnumerable<Entrant> Competitors => _entrants.Where(e => e.Status == EntrantStatus.Accepted);
+
+    public static Tournament CreateInternal(Club club, Modality modality, TournamentSettings settings)
     {
-        var tournament = new Tournament(organizerClubId, modality);
+        club.EnsurePlays(modality);
+        var tournament = new Tournament(club.Id, null, TournamentKind.Teams, modality, null);
+        tournament.Configure(settings with { IsPublic = false });
+        return tournament;
+    }
+
+    /// <param name="sport">Obrigatório sem <paramref name="modality"/>.</param>
+    public static Tournament CreateOpen(Guid creatorId, TournamentKind kind, Modality? modality, string? sport, TournamentSettings settings)
+    {
+        var tournament = new Tournament(null, creatorId, kind, modality, modality is null ? Guard.Text(sport, "Esporte ou jogo", 40) : null);
         tournament.Configure(settings);
-        tournament._invitations.Add(new ClubInvitation(organizerClubId, InvitationStatus.Accepted));
+        tournament._organizers.Add(new TournamentOrganizer(creatorId));
         return tournament;
     }
 
@@ -65,6 +103,9 @@ public sealed class Tournament : AggregateRoot
         Guard.InRange(settings.QualifiersPerGroup, 1, 8, "Classificados por grupo");
 
         Name = Guard.Text(settings.Name, "Nome do campeonato");
+        Description = string.IsNullOrWhiteSpace(settings.Description) ? null : Guard.Text(settings.Description, "Descrição", MaxDescriptionLength);
+        IsPublic = settings.IsPublic && ClubId is null;
+        AllowsDraw = Modality is { } modality ? ModalityRules.For(modality).AllowsDraw : settings.AllowsDraw;
         Format = settings.Format;
         Scoring = settings.Scoring;
         DoubleRound = settings.DoubleRound;
@@ -72,6 +113,8 @@ public sealed class Tournament : AggregateRoot
         QualifiersPerGroup = settings.QualifiersPerGroup;
         Reschedule(settings.StartsOn, settings.EndsOn);
     }
+
+    public const int MaxDescriptionLength = 1000;
 
     /// <summary>As datas podem mudar a qualquer momento, mesmo com os jogos sorteados.</summary>
     public void Reschedule(DateOnly startsOn, DateOnly endsOn)
@@ -81,56 +124,150 @@ public sealed class Tournament : AggregateRoot
         EndsOn = endsOn;
     }
 
-    public bool IsParticipant(Guid clubId) =>
-        _invitations.Any(i => i.ClubId == clubId && i.Status == InvitationStatus.Accepted);
+    /// <summary>Só vale para o campeonato aberto. No interno, quem organiza é a diretoria do clube.</summary>
+    public bool IsOrganizer(Guid personId) => _organizers.Any(o => o.PersonId == personId);
 
-    public void Invite(Guid clubId)
+    public void AddOrganizer(Guid personId)
     {
-        EnsureRegistration();
-        var existing = _invitations.Find(i => i.ClubId == clubId);
-        Guard.Ensure(existing is null or { Status: InvitationStatus.Declined }, "Este clube já foi convidado.");
-        if (existing is null)
+        EnsureOpen();
+        Guard.Ensure(!IsOrganizer(personId), "Esta pessoa já é organizadora.");
+        Guard.Ensure(_organizers.Count < 20, "O campeonato aceita até 20 organizadores.");
+        _organizers.Add(new TournamentOrganizer(personId));
+    }
+
+    public void RemoveOrganizer(Guid personId)
+    {
+        Guard.Ensure(personId != CreatorId, "Quem criou o campeonato não pode sair da organização.");
+        Guard.Ensure(_organizers.RemoveAll(o => o.PersonId == personId) > 0, "Esta pessoa não é organizadora.");
+    }
+
+    public Entrant GetEntrant(Guid entrantId) =>
+        _entrants.Find(e => e.Id == entrantId) ?? throw new DomainException("Participante não encontrado.");
+
+    public Entrant? FindByPerson(Guid personId) => _entrants.Find(e => e.PersonId == personId);
+
+    public Entrant? FindByClub(Guid clubId) => _entrants.Find(e => e.ClubId == clubId);
+
+    public IEnumerable<EntrantPlayer> PlayersOf(Guid entrantId) => _players.Where(p => p.EntrantId == entrantId);
+
+    /// <summary>Convida uma pessoa (que joga por si ou monta uma equipe). Se ela já tinha pedido, entra na hora.</summary>
+    public void InvitePerson(Guid personId)
+    {
+        EnsureOpen();
+        Guard.Ensure(Kind != TournamentKind.Clubs, "Este campeonato é entre clubes: convide um clube.");
+        Invite(FindByPerson(personId), () => new Entrant(EntrantStatus.Invited) { PersonId = personId });
+    }
+
+    public void InviteClub(Guid clubId)
+    {
+        EnsureOpen();
+        Guard.Ensure(Kind == TournamentKind.Clubs, "Este campeonato não é entre clubes.");
+        Invite(FindByClub(clubId), () => new Entrant(EntrantStatus.Invited) { ClubId = clubId });
+    }
+
+    /// <summary>A pessoa se inscreve: aceita o convite que recebeu ou pede para entrar. Quem organiza entra direto.</summary>
+    /// <param name="team">Obrigatória no campeonato por equipes, em que a pessoa vira responsável pela equipe.</param>
+    public Entrant Enter(Guid personId, TeamSheet? team)
+    {
+        EnsureOpen();
+        Guard.Ensure(Kind != TournamentKind.Clubs, "Este campeonato é entre clubes.");
+        var entrant = Enter(FindByPerson(personId), IsOrganizer(personId), () => new Entrant(EntrantStatus.Requested) { PersonId = personId });
+        if (Kind == TournamentKind.Teams)
         {
-            _invitations.Add(new ClubInvitation(clubId, InvitationStatus.Pending));
+            Apply(entrant, team ?? throw new DomainException("Informe a equipe."));
         }
-        else
+
+        return entrant;
+    }
+
+    /// <summary>O clube se inscreve, pela diretoria dele.</summary>
+    public Entrant EnterClub(Guid clubId, Guid byPersonId)
+    {
+        EnsureOpen();
+        Guard.Ensure(Kind == TournamentKind.Clubs, "Este campeonato não é entre clubes.");
+        return Enter(FindByClub(clubId), IsOrganizer(byPersonId), () => new Entrant(EntrantStatus.Requested) { ClubId = clubId });
+    }
+
+    /// <summary>O organizador coloca uma equipe direto, sem responsável.</summary>
+    public Entrant AddTeam(TeamSheet team)
+    {
+        EnsureRegistration();
+        Guard.Ensure(Kind == TournamentKind.Teams, "Este campeonato não é por equipes.");
+        EnsureSpot();
+        var entrant = new Entrant(EntrantStatus.Accepted);
+        _entrants.Add(entrant);
+        Apply(entrant, team);
+        return entrant;
+    }
+
+    /// <summary>O organizador coloca um competidor sem conta, só pelo nome.</summary>
+    public Entrant AddCompetitor(string name)
+    {
+        EnsureRegistration();
+        Guard.Ensure(Kind == TournamentKind.Individual, "Este campeonato não é individual.");
+        EnsureSpot();
+        var text = Guard.Text(name, "Nome do competidor", 40);
+        EnsureNewName(null, text);
+        var entrant = new Entrant(EntrantStatus.Accepted) { Name = text };
+        _entrants.Add(entrant);
+        return entrant;
+    }
+
+    public void AcceptRequest(Guid entrantId)
+    {
+        EnsureRegistration();
+        var entrant = GetEntrant(entrantId);
+        Guard.Ensure(entrant.Status == EntrantStatus.Requested, "Não há pedido para aceitar.");
+        EnsureSpot();
+        entrant.Status = EntrantStatus.Accepted;
+    }
+
+    /// <summary>Nome, cor e jogadores da equipe podem mudar até o campeonato terminar.</summary>
+    public void UpdateTeam(Guid entrantId, TeamSheet team)
+    {
+        Guard.Ensure(Status != TournamentStatus.Finished, "O campeonato já terminou.");
+        Guard.Ensure(Kind == TournamentKind.Teams, "Este campeonato não é por equipes.");
+        var entrant = GetEntrant(entrantId);
+        Guard.Ensure(entrant.Status != EntrantStatus.Invited, "A equipe ainda não respondeu ao convite.");
+        Apply(entrant, team);
+    }
+
+    /// <summary>Retira a inscrição, recusa o pedido ou desfaz o convite.</summary>
+    public void RemoveEntrant(Guid entrantId)
+    {
+        EnsureRegistration();
+        _entrants.Remove(GetEntrant(entrantId));
+        _players.RemoveAll(p => p.EntrantId == entrantId);
+    }
+
+    /// <summary>Tira a pessoa da equipe em que ela joga, se houver.</summary>
+    public void RemovePlayer(Guid personId) => _players.RemoveAll(p => p.PersonId == personId);
+
+    /// <summary>Só no interno há gente sem conta que depois é ligada a uma conta.</summary>
+    public void ReplacePerson(Guid fromId, Guid toId)
+    {
+        if (_players.Exists(p => p.PersonId == toId))
         {
-            existing.Status = InvitationStatus.Pending;
+            _players.RemoveAll(p => p.PersonId == fromId);
+        }
+
+        foreach (var player in _players.Where(p => p.PersonId == fromId))
+        {
+            player.PersonId = toId;
         }
     }
 
-    public void AnswerInvitation(Guid clubId, bool accept)
-    {
-        EnsureRegistration();
-        var invitation = _invitations.Find(i => i.ClubId == clubId && i.Status == InvitationStatus.Pending)
-            ?? throw new DomainException("Não há convite pendente para este clube.");
-        invitation.Status = accept ? InvitationStatus.Accepted : InvitationStatus.Declined;
-    }
-
-    public void RegisterTeam(Team team)
-    {
-        EnsureRegistration();
-        Guard.Ensure(IsParticipant(team.ClubId), "O clube precisa aceitar o convite antes de inscrever equipes.");
-        Guard.Ensure(team.Modality == Modality, "A equipe é de outra modalidade.");
-        Guard.Ensure(_teams.All(t => t.TeamId != team.Id), "Esta equipe já está inscrita.");
-        Guard.Ensure(_teams.Count < 64, "O campeonato aceita até 64 equipes.");
-        _teams.Add(new TournamentTeam(team.Id, team.ClubId));
-    }
-
-    public void UnregisterTeam(Guid teamId)
-    {
-        EnsureRegistration();
-        _teams.RemoveAll(t => t.TeamId == teamId);
-    }
-
-    /// <summary>Encerra as inscrições e gera os jogos. A ordem recebida é a do sorteio.</summary>
+    /// <summary>Encerra as inscrições e gera os jogos. A ordem recebida é a do sorteio, com todos os <see cref="Competitors"/>.</summary>
     public void Start(IReadOnlyList<Guid> drawOrder)
     {
         EnsureRegistration();
-        Guard.Ensure(_teams.Count >= 2, "Inscreva pelo menos duas equipes.");
+        // Quem não respondeu até o sorteio fica de fora.
+        _players.RemoveAll(p => GetEntrant(p.EntrantId).Status != EntrantStatus.Accepted);
+        _entrants.RemoveAll(e => e.Status != EntrantStatus.Accepted);
+        Guard.Ensure(_entrants.Count >= 2, "Inscreva pelo menos dois participantes.");
         Guard.Ensure(
-            drawOrder.Count == _teams.Count && _teams.Select(t => t.TeamId).ToHashSet().SetEquals(drawOrder),
-            "O sorteio precisa ter todas as equipes.");
+            drawOrder.Count == _entrants.Count && _entrants.Select(e => e.Id).ToHashSet().SetEquals(drawOrder),
+            "O sorteio precisa ter todos os participantes.");
 
         switch (Format)
         {
@@ -157,7 +294,7 @@ public sealed class Tournament : AggregateRoot
         Guard.Ensure(_fixtures.All(f => f.HasResult), "Ainda há jogos da fase de grupos sem resultado.");
 
         var standings = Enumerable.Range(1, GroupCount).Select(g => StandingsOf(g)).ToList();
-        AddBracket([.. Enumerable.Range(0, QualifiersPerGroup).SelectMany(place => standings.Select(s => s[place].TeamId))]);
+        AddBracket([.. Enumerable.Range(0, QualifiersPerGroup).SelectMany(place => standings.Select(s => s[place].EntrantId))]);
     }
 
     public void Schedule(Guid fixtureId, DateTimeOffset? playsAt) => GetFixture(fixtureId).PlaysAt = playsAt;
@@ -166,9 +303,9 @@ public sealed class Tournament : AggregateRoot
     public void RegisterResult(Guid fixtureId, int homeScore, int awayScore, PenaltyScore? penalties = null)
     {
         var fixture = GetFixture(fixtureId);
-        ModalityRules.For(Modality).EnsureScore(homeScore, awayScore);
+        ModalityRules.EnsureScore(homeScore, awayScore, AllowsDraw);
         Guard.Ensure(
-            fixture is { HomeTeamId: not null, AwayTeamId: not null }, "As equipes deste jogo ainda não estão definidas.");
+            fixture is { HomeId: not null, AwayId: not null }, "Os participantes deste jogo ainda não estão definidos.");
         EnsurePenalties(fixture.IsKnockout && homeScore == awayScore, penalties);
         EnsureCanChangeResult(fixture);
 
@@ -181,7 +318,7 @@ public sealed class Tournament : AggregateRoot
         }
         else if (Format == TournamentFormat.League && _fixtures.All(f => f.HasResult))
         {
-            ChampionTeamId = StandingsOf(null)[0].TeamId;
+            ChampionId = StandingsOf(null)[0].EntrantId;
             Status = TournamentStatus.Finished;
         }
     }
@@ -189,20 +326,20 @@ public sealed class Tournament : AggregateRoot
     /// <summary>Classificação geral (nulo) ou de um grupo.</summary>
     public IReadOnlyList<StandingLine> StandingsOf(int? group) => TeamStandings.Calculate(
         Scoring,
-        [.. _teams.Where(t => t.Group == group).Select(t => t.TeamId)],
+        [.. Competitors.Where(e => e.Group == group).Select(e => e.Id)],
         _fixtures.Where(f => !f.IsKnockout && f.Group == group));
 
     private static void EnsurePenalties(bool needed, PenaltyScore? penalties)
     {
         if (!needed)
         {
-            Guard.Ensure(penalties is null, "Pênaltis só valem para empate no mata-mata.");
+            Guard.Ensure(penalties is null, "O desempate só vale para empate no mata-mata.");
             return;
         }
 
         Guard.Ensure(
             penalties is { Home: >= 0, Away: >= 0 } && penalties.Home != penalties.Away,
-            "Empate no mata-mata: informe o placar dos pênaltis, com um vencedor.");
+            "Empate no mata-mata: informe o placar do desempate, com um vencedor.");
     }
 
     private void EnsureCanChangeResult(Fixture fixture)
@@ -223,12 +360,12 @@ public sealed class Tournament : AggregateRoot
         // Cada grupo precisa de alguém eliminado; senão a fase de grupos não decide nada.
         var minimum = GroupCount * (QualifiersPerGroup + 1);
         Guard.Ensure(
-            _teams.Count >= minimum,
-            $"São necessárias pelo menos {minimum} equipes para {GroupCount} grupos com {QualifiersPerGroup} classificados.");
+            _entrants.Count >= minimum,
+            $"São necessárias pelo menos {minimum} participantes para {GroupCount} grupos com {QualifiersPerGroup} classificados.");
 
         for (var i = 0; i < drawOrder.Count; i++)
         {
-            _teams.Single(t => t.TeamId == drawOrder[i]).Group = (i % GroupCount) + 1;
+            _entrants.Single(e => e.Id == drawOrder[i]).Group = (i % GroupCount) + 1;
         }
 
         for (var group = 1; group <= GroupCount; group++)
@@ -256,7 +393,7 @@ public sealed class Tournament : AggregateRoot
 
     private void AddBracket(IReadOnlyList<Guid> seeds)
     {
-        var groupOf = _teams.ToDictionary(t => t.TeamId, t => t.Group);
+        var groupOf = _entrants.ToDictionary(e => e.Id, e => e.Group);
         var firstRound = FixtureGenerator.Bracket(seeds, (a, b) => groupOf[a] is not null && groupOf[a] == groupOf[b]);
 
         for (var slot = 0; slot < firstRound.Count; slot++)
@@ -292,7 +429,7 @@ public sealed class Tournament : AggregateRoot
         var winner = fixture.WinnerId!.Value;
         if (NextOf(fixture) is null)
         {
-            ChampionTeamId = winner;
+            ChampionId = winner;
             Status = TournamentStatus.Finished;
             return;
         }
@@ -305,11 +442,11 @@ public sealed class Tournament : AggregateRoot
         var next = _fixtures.Single(f => f.IsKnockout && f.Round == round + 1 && f.Slot == slot / 2);
         if (slot % 2 == 0)
         {
-            next.HomeTeamId = teamId;
+            next.HomeId = teamId;
         }
         else
         {
-            next.AwayTeamId = teamId;
+            next.AwayId = teamId;
         }
     }
 
@@ -318,6 +455,63 @@ public sealed class Tournament : AggregateRoot
 
     private Fixture GetFixture(Guid fixtureId) =>
         _fixtures.Find(f => f.Id == fixtureId) ?? throw new DomainException("Jogo não encontrado.");
+
+    private void Invite(Entrant? existing, Func<Entrant> create)
+    {
+        EnsureRegistration();
+        EnsureSpot();
+        if (existing is null)
+        {
+            _entrants.Add(create());
+            return;
+        }
+
+        Guard.Ensure(existing.Status == EntrantStatus.Requested, "Este participante já foi convidado ou já está inscrito.");
+        existing.Status = EntrantStatus.Accepted;
+    }
+
+    private Entrant Enter(Entrant? existing, bool isOrganizer, Func<Entrant> create)
+    {
+        EnsureRegistration();
+        if (existing is not null)
+        {
+            Guard.Ensure(existing.Status == EntrantStatus.Invited, "Já há uma inscrição ou um pedido em seu nome.");
+            EnsureSpot();
+            existing.Status = EntrantStatus.Accepted;
+            return existing;
+        }
+
+        Guard.Ensure(IsPublic || isOrganizer, "Este campeonato é privado: só entra quem for convidado.");
+        EnsureSpot();
+        var entrant = create();
+        entrant.Status = isOrganizer ? EntrantStatus.Accepted : EntrantStatus.Requested;
+        _entrants.Add(entrant);
+        return entrant;
+    }
+
+    private void Apply(Entrant entrant, TeamSheet team)
+    {
+        var name = Guard.Text(team.Name, "Nome da equipe", 40);
+        EnsureNewName(entrant.Id, name);
+        entrant.Name = name;
+        entrant.Color = Guard.Color(team.Color);
+
+        var ids = team.PersonIds.Distinct().ToHashSet();
+        var guests = team.GuestNames.Select(n => Guard.Text(n, "Nome do jogador", 40)).Distinct(StringComparer.CurrentCultureIgnoreCase).ToList();
+        Guard.Ensure(ids.Count + guests.Count <= 60, "A equipe aceita até 60 jogadores.");
+        Guard.Ensure(
+            !_players.Exists(p => p.EntrantId != entrant.Id && p.PersonId is { } id && ids.Contains(id)), "Há jogador que já está em outra equipe deste campeonato.");
+        _players.RemoveAll(p => p.EntrantId == entrant.Id && (p.PersonId is { } id ? !ids.Contains(id) : !guests.Contains(p.Name!)));
+        _players.AddRange(ids.Where(id => !_players.Exists(p => p.PersonId == id)).Select(id => new EntrantPlayer(entrant.Id, id, null)));
+        _players.AddRange(guests.Where(n => !PlayersOf(entrant.Id).Any(p => p.Name == n)).Select(n => new EntrantPlayer(entrant.Id, null, n)).ToList());
+    }
+
+    private void EnsureNewName(Guid? entrantId, string name) => Guard.Ensure(
+        !_entrants.Exists(e => e.Id != entrantId && string.Equals(e.Name, name, StringComparison.CurrentCultureIgnoreCase)), "Já há um participante com este nome.");
+
+    private void EnsureSpot() => Guard.Ensure(Competitors.Count() < MaxEntrants, $"O campeonato aceita até {MaxEntrants} participantes.");
+
+    private void EnsureOpen() => Guard.Ensure(ClubId is null, "O campeonato interno é só para membros do clube.");
 
     private void EnsureRegistration() =>
         Guard.Ensure(Status == TournamentStatus.Registration, "As inscrições deste campeonato já foram encerradas.");

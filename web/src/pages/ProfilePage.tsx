@@ -7,6 +7,7 @@ import type { Laterality, Me, Modality } from '../api/types'
 import { Async } from '../components/Async'
 import { ImageField } from '../components/ImageField'
 import { Page } from '../components/Page'
+import { PushSettings } from '../components/PushSettings'
 import { parseDate, toIsoDate } from '../lib/format'
 import { saveImage, shownImage, type ImageChange } from '../lib/image'
 import { lateralityLabel, modalityLabel, optionsOf } from '../lib/labels'
@@ -15,7 +16,8 @@ export function ProfilePage() {
   const me = useGet<Me>('/api/me')
   return (
     <Page title="Meu cadastro" icon="person" subtitle="Estes dados e a foto aparecem na sua ficha para quem é do mesmo clube. E-mail e data de nascimento ficam só com você.">
-      <Card padding={24} borderRadius={16}><Async query={me}>{(data) => <ProfileForm me={data} />}</Async></Card>
+      <Box sx={{ mb: 2.5 }}><Card padding={24} borderRadius={16}><Async query={me}>{(data) => <ProfileForm me={data} />}</Async></Card></Box>
+      <PushSettings />
     </Page>
   )
 }

@@ -28,8 +28,10 @@ public sealed record HomeFriendly(
     Guid Id, Guid ClubId, string ClubName, string OpponentName, Modality Modality, DateTimeOffset PlaysAt, string? Location,
     FriendlyStatus Status, bool? IsGoing, bool IsWaiting, int GoingCount, int? MaxPlayers);
 
-/// <param name="Kind">JoinRequest, Invitation (campeonato), FriendlyInvitation ou ClubInvitation (convite para mim).</param>
-public sealed record HomeAlert(string Kind, Guid ClubId, string ClubName, Guid? TournamentId, string Text);
+/// <param name="Kind">JoinRequest, Tournament (convite ou pedidos de um campeonato), FriendlyInvitation ou ClubInvitation (convite para mim).</param>
+/// <param name="ClubId">Nulo no aviso de campeonato, que não é de clube nenhum.</param>
+/// <param name="Title">Nome do clube ou do campeonato.</param>
+public sealed record HomeAlert(string Kind, Guid? ClubId, string Title, Guid? TournamentId, string Text);
 
 public sealed record HomeResponse(
     IReadOnlyList<HomeGame> Games, IReadOnlyList<HomeFriendly> Friendlies, IReadOnlyList<HomeChampionship> Championships, IReadOnlyList<HomeAlert> Alerts);
@@ -115,11 +117,18 @@ public sealed class HomeService(
             "JoinRequest", c.Id, c.Name, null,
             c.JoinRequests.Count == 1 ? "1 pessoa pediu para entrar no clube." : $"{c.JoinRequests.Count} pessoas pediram para entrar no clube.")).ToList();
 
-        foreach (var tournament in await tournaments.ListByClubsAsync([.. board.Select(c => c.Id)], ct))
+        foreach (var tournament in (await tournaments.ListOpenOfAsync(me, [.. board.Select(c => c.Id)], ct)).Where(t => t.Status == TournamentStatus.Registration).OrderBy(t => t.Name))
         {
-            alerts.AddRange(tournament.Invitations
-                .Where(i => i.Status == InvitationStatus.Pending && board.Exists(c => c.Id == i.ClubId))
-                .Select(i => new HomeAlert("Invitation", i.ClubId, myClubs[i.ClubId].Name, tournament.Id, $"Convite para disputar {tournament.Name}.")));
+            HomeAlert Alert(string text) => new("Tournament", null, tournament.Name, tournament.Id, text);
+            alerts.AddRange(tournament.Entrants.Where(e => e.Status == EntrantStatus.Invited)
+                .Where(e => e.PersonId == me || board.Exists(c => c.Id == e.ClubId))
+                .Select(e => Alert(e.ClubId is { } clubId ? $"{myClubs[clubId].Name} foi convidado para o campeonato." : "Você foi convidado para o campeonato.")));
+
+            var requests = tournament.Entrants.Count(e => e.Status == EntrantStatus.Requested);
+            if (requests > 0 && tournament.IsOrganizer(me))
+            {
+                alerts.Add(Alert(requests == 1 ? "1 pedido de inscrição para responder." : $"{requests} pedidos de inscrição para responder."));
+            }
         }
 
         return alerts;

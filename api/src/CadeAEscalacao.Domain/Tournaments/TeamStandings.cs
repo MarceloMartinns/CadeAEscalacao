@@ -4,7 +4,7 @@ namespace CadeAEscalacao.Domain.Tournaments;
 
 public sealed record StandingLine(
     int Place,
-    Guid TeamId,
+    Guid EntrantId,
     int Points,
     int Games,
     int Wins,
@@ -16,24 +16,24 @@ public sealed record StandingLine(
     public int Difference => ScoreFor - ScoreAgainst;
 }
 
-/// <summary>Classificação por equipe. Desempate: vitórias, saldo e gols (ou pontos, ou sets) a favor.</summary>
+/// <summary>Classificação dos participantes. Desempate: vitórias, saldo e gols (ou pontos, ou sets) a favor.</summary>
 public static class TeamStandings
 {
     public static IReadOnlyList<StandingLine> Calculate(
-        ScoringRule scoring, IReadOnlyList<Guid> teamIds, IEnumerable<Fixture> fixtures)
+        ScoringRule scoring, IReadOnlyList<Guid> entrantIds, IEnumerable<Fixture> fixtures)
     {
         var results = fixtures
             .Where(f => f.HasResult)
             .SelectMany(f => new[]
             {
-                (TeamId: f.HomeTeamId!.Value, For: f.HomeScore!.Value, Against: f.AwayScore!.Value),
-                (TeamId: f.AwayTeamId!.Value, For: f.AwayScore!.Value, Against: f.HomeScore!.Value),
+                (EntrantId: f.HomeId!.Value, For: f.HomeScore!.Value, Against: f.AwayScore!.Value),
+                (EntrantId: f.AwayId!.Value, For: f.AwayScore!.Value, Against: f.HomeScore!.Value),
             })
-            .ToLookup(r => r.TeamId);
+            .ToLookup(r => r.EntrantId);
 
         return
         [
-            .. teamIds
+            .. entrantIds
                 .Select(id => new StandingLine(
                     0, id,
                     results[id].Sum(r => scoring.PointsFor(r.For - r.Against)),

@@ -9,7 +9,10 @@ export type Side = 'A' | 'B'
 export type GameDayStatus = 'ListOpen' | 'Drafting' | 'WaitingPartnerChoice' | 'LineupReady' | 'Finished' | 'Cancelled'
 export type TournamentFormat = 'League' | 'Knockout' | 'GroupsAndKnockout'
 export type TournamentStatus = 'Registration' | 'Rounds' | 'Knockout' | 'Finished'
-export type InvitationStatus = 'Pending' | 'Accepted' | 'Declined'
+/** Equipes com jogadores, um contra um ou clubes inteiros. */
+export type TournamentKind = 'Teams' | 'Individual' | 'Clubs'
+export type TournamentRole = 'None' | 'Requested' | 'Invited' | 'Competitor' | 'Organizer'
+export type EntrantStatus = 'Requested' | 'Invited' | 'Accepted'
 export type FriendlyStatus = 'Proposed' | 'Scheduled' | 'Declined' | 'Finished' | 'Cancelled'
 export type DayOfWeek = 'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
 export type Position =
@@ -69,7 +72,12 @@ export interface HomeFriendly {
   goingCount: number
   maxPlayers: number | null
 }
-export interface HomeAlert { kind: 'JoinRequest' | 'Invitation' | 'FriendlyInvitation' | 'ClubInvitation'; clubId: string; clubName: string; tournamentId: string | null; text: string }
+/** `title` é o nome do clube ou do campeonato; o aviso de campeonato não tem clube. */
+export interface HomeAlert { kind: 'JoinRequest' | 'Tournament' | 'FriendlyInvitation' | 'ClubInvitation'; clubId: string | null; title: string; tournamentId: string | null; text: string }
+/** Assuntos dos avisos no celular. */
+export type NotificationKind = 'GameListOpened' | 'ClubMembership' | 'VotingOpened'
+/** `publicKey` nula: o servidor não tem as chaves de envio, e não há avisos. */
+export interface NotificationSettings { publicKey: string | null; preferences: { kind: NotificationKind; enabled: boolean }[] }
 export interface Home { games: HomeGame[]; friendlies: HomeFriendly[]; championships: HomeChampionship[]; alerts: HomeAlert[] }
 
 export interface ClubProfile {
@@ -84,11 +92,14 @@ export interface ClubProfile {
   /** O clube privado só aparece na busca para os membros dele. */
   isPublic: boolean
 }
+/** Só os membros recebem. O contato escondido vem apenas para a diretoria. */
+export interface ClubContact { pixKey: string | null; contact: string | null; isContactHidden: boolean }
 export interface ClubSummary { id: string; profile: ClubProfile; crestUrl: string | null; memberCount: number; myRole: ClubRole | null; hasPendingRequest: boolean }
 export interface Skill { id: string; name: string }
 export interface ClubDetails {
   id: string
   profile: ClubProfile
+  contact: ClubContact
   crestUrl: string | null
   myId: string
   myRole: ClubRole
@@ -118,7 +129,6 @@ export interface PlayerProfile {
 }
 export interface SeasonProfiles { seasonName: string | null; usesFeet: boolean; hiddenGames: number; players: PlayerProfile[] }
 
-export interface Team { id: string; clubId: string; clubName: string; name: string; modality: Modality; color: string; playerIds: string[] }
 /** O amistoso visto pelo clube aberto: `score` e as listas são dele. */
 export interface Friendly {
   id: string
@@ -270,8 +280,6 @@ export interface GameAwards {
   worst: Award
 }
 export interface ChampionshipAwards {
-  year: number
-  years: number[]
   games: GameAwards[]
   /** Jogos em que eu ainda posso votar: o resultado só aparece depois. */
   hiddenGames: number
@@ -309,7 +317,14 @@ export interface GameDayDetails {
 
 export interface TournamentSettings {
   name: string
-  modality: Modality
+  kind: TournamentKind
+  /** Nula: outro esporte ou jogo, em `sport`. */
+  modality: Modality | null
+  sport: string | null
+  /** Só vale para outros esportes; nas modalidades, a API usa a regra delas. */
+  allowsDraw: boolean
+  isPublic: boolean
+  description: string | null
   format: TournamentFormat
   scoring: Scoring | null
   startsOn: string
@@ -321,15 +336,20 @@ export interface TournamentSettings {
 export interface TournamentSummary {
   id: string
   name: string
-  modality: Modality
+  kind: TournamentKind
+  modality: Modality | null
+  sport: string | null
   format: TournamentFormat
   status: TournamentStatus
-  organizerName: string
-  myClubStatus: InvitationStatus
+  isPublic: boolean
+  startsOn: string
+  endsOn: string
+  competitors: number
+  myRole: TournamentRole
 }
 export interface StandingLine {
   place: number
-  teamId: string
+  entrantId: string
   points: number
   games: number
   wins: number
@@ -345,8 +365,8 @@ export interface Fixture {
   round: number
   slot: number
   group: number | null
-  homeTeamId: string | null
-  awayTeamId: string | null
+  homeId: string | null
+  awayId: string | null
   playsAt: string | null
   homeScore: number | null
   awayScore: number | null
@@ -354,16 +374,167 @@ export interface Fixture {
   awayPenalties: number | null
   winnerId: string | null
 }
+/** Quem disputa: uma equipe, uma pessoa ou um clube. Convites e pedidos só vêm para quem organiza e para o interessado. */
+export interface Entrant {
+  id: string
+  status: EntrantStatus
+  name: string
+  color: string | null
+  imageUrl: string | null
+  /** Responsável pela equipe. */
+  captain: Person | null
+  /** A pessoa inscrita ou o responsável. Nulo para quem está só pelo nome. */
+  personId: string | null
+  clubId: string | null
+  group: number | null
+  /** Eu respondo por esta inscrição. */
+  isMine: boolean
+  /** Sem `person`, é alguém que está só pelo nome. */
+  players: { id: string; name: string; person: Person | null }[]
+}
 export interface TournamentDetails {
   id: string
+  /** Clube dono do campeonato interno. Nulo no aberto. */
+  club: { id: string; name: string } | null
   settings: TournamentSettings
   status: TournamentStatus
-  allowsDraw: boolean
+  myId: string
   isOrganizer: boolean
-  organizerClubId: string
-  championTeamId: string | null
-  clubs: { clubId: string; name: string; status: InvitationStatus; isMyBoard: boolean }[]
-  teams: Team[]
+  canDelete: boolean
+  creatorId: string | null
+  organizers: Person[]
+  championId: string | null
+  entrants: Entrant[]
   standings: { group: number | null; lines: StandingLine[] }[]
   fixtures: Fixture[]
+  /** Membros para as equipes do campeonato interno; só a diretoria recebe. */
+  candidates: { person: Person; age: number | null }[]
+}
+
+/** Resenha: tópicos e enquetes do clube. */
+export interface TopicSummary {
+  id: string
+  title: string
+  author: Person
+  createdAt: string
+  lastActivityAt: string
+  isPoll: boolean
+  comments: number
+  likes: number
+  likedByMe: boolean
+}
+export interface TopicComment {
+  id: string
+  author: Person
+  text: string
+  createdAt: string
+  likes: number
+  likedByMe: boolean
+  canDelete: boolean
+}
+export interface TopicDetails {
+  id: string
+  title: string
+  body: string | null
+  author: Person
+  createdAt: string
+  likes: number
+  likedByMe: boolean
+  canDelete: boolean
+  options: { id: string; text: string; votes: number }[]
+  /** Meu voto na enquete. */
+  myOptionId: string | null
+  comments: TopicComment[]
+}
+
+/** Apostas em pontos fictícios. */
+export type BetMarketKind = 'Friendly' | 'Season'
+export type BetMarketStatus = 'Open' | 'Closed' | 'Settled' | 'Refunded'
+export interface BetOption { key: string; label: string; stake: number; bettors: number }
+export interface BetMarket {
+  kind: BetMarketKind
+  /** Id do amistoso ou da temporada. */
+  id: string
+  title: string
+  subtitle: string
+  closesAt: string | null
+  status: BetMarketStatus
+  pool: number
+  options: BetOption[]
+  mine: { pick: string; amount: number; payout: number | null } | null
+  winningKeys: string[]
+}
+export interface ClubBets {
+  available: number
+  markets: BetMarket[]
+  bettors: { person: Person; balance: number; hits: number }[]
+}
+
+/** Recordes do clube. */
+export interface RecordSeason { championshipId: string; championshipName: string; seasonId: string; seasonName: string; startsOn: string }
+export interface RecordMark { id: string; person: Person; value: number; seasonId: string | null; date: string | null }
+export interface ClubRecord { id: string; title: string; marks: RecordMark[] }
+export interface ClubRecords { canManage: boolean; seasons: RecordSeason[]; records: ClubRecord[] }
+
+
+/** Pagamentos do clube. A diretoria recebe tudo; o membro, só o que é dele. */
+export type LedgerKind = 'Opening' | 'Payment' | 'Adjustment' | 'GuestGame'
+export interface Billing { startsOn: string; noticeDays: number; regularPrice: number; guestPrice: number }
+/** `billing` nula enquanto a diretoria não liga a cobrança. */
+export interface BilledChampionship { id: string; name: string; billing: Billing | null }
+export interface SheetRow {
+  person: Person
+  /** Saldo que veio dos meses anteriores. */
+  opening: number
+  paid: number
+  adjustments: number
+  /** Jogos do mês em outros campeonatos do clube. */
+  otherGames: number
+  charges: { gameDayId: string; amount: number; isLate: boolean; isManual: boolean }[]
+  closing: number
+  /** Quanto falta para cobrir o mês, contando os jogos que ainda vão acontecer. */
+  due: number
+}
+export interface MonthSheet {
+  month: string
+  games: { id: string; date: string; status: GameDayStatus }[]
+  upcomingGames: number
+  rows: SheetRow[]
+}
+export interface GuestAccount { person: Person; balance: number; openGames: string[]; older: number }
+export interface OpeningBalance { personId: string; amount: number; note: string | null }
+export interface ExpenseSplit {
+  id: string
+  title: string
+  date: string
+  total: number
+  /** Quantas pessoas dividem. O membro recebe só a própria parte em `shares`. */
+  people: number
+  shares: { person: Person; amount: number; isPaid: boolean }[]
+}
+export interface ClubFinance {
+  canManage: boolean
+  myBalance: number
+  championships: BilledChampionship[]
+  championshipId: string | null
+  sheet: MonthSheet | null
+  guests: GuestAccount[]
+  /** Mensalistas de hoje em algum campeonato do clube. */
+  regularIds: string[]
+  openings: OpeningBalance[]
+  splits: ExpenseSplit[]
+}
+export interface Statement {
+  person: Person
+  balance: number
+  /** Da mais nova para a mais antiga. `entryId` só nos lançamentos, que a diretoria pode apagar. */
+  lines: { date: string; description: string; note: string | null; amount: number; balance: number; entryId: string | null }[]
+  /** Jogos em que a pessoa jogou, em qualquer campeonato do clube, do mais novo para o mais antigo. O placar e o saldo são do lado dela. */
+  games: { id: string; date: string; championship: string; score: number | null; against: number | null; difference: number }[]
+}
+export interface GameCharges {
+  gameDayId: string
+  date: string
+  status: GameDayStatus
+  people: { person: Person; isRegular: boolean; price: number; isCharged: boolean; isLate: boolean; isManual: boolean }[]
 }

@@ -13,6 +13,7 @@ import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { ProfileForm, ProfilePage } from './pages/ProfilePage'
 import { TournamentPage } from './pages/tournament/TournamentPage'
+import { TournamentsPage } from './pages/tournament/TournamentsPage'
 
 export function App() {
   const navigate = useNavigate()
@@ -42,6 +43,7 @@ export function App() {
           <Route path="/clubes/:id" element={<ClubPage />} />
           <Route path="/campeonatos/:id" element={<ChampionshipPage />} />
           <Route path="/jogos/:id" element={<GameDayPage />} />
+          <Route path="/torneios" element={<TournamentsPage />} />
           <Route path="/torneios/:id" element={<TournamentPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>

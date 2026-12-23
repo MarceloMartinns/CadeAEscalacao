@@ -33,10 +33,9 @@ public sealed record Award(IReadOnlyList<PersonDto?> People, int Votes);
 /// <param name="IsOpen">A votação ainda não fechou, então o resultado pode mudar.</param>
 public sealed record GameAwards(Guid GameDayId, DateOnly Date, bool IsOpen, Award Best, Award Worst);
 
-/// <param name="Years">Anos com jogos encerrados, do mais recente ao mais antigo.</param>
 /// <param name="Games">Só jogos com voto para craque ou pereba, em ordem de data.</param>
 /// <param name="HiddenGames">Jogos em que eu ainda posso votar: o resultado só aparece depois.</param>
-public sealed record ChampionshipAwards(int Year, IReadOnlyList<int> Years, IReadOnlyList<GameAwards> Games, int HiddenGames);
+public sealed record ChampionshipAwards(IReadOnlyList<GameAwards> Games, int HiddenGames);
 
 public sealed record EntryScore(Guid EntryId, int Score);
 
@@ -107,15 +106,16 @@ public sealed class GameVotingService(
         await unitOfWork.SaveAsync(ct);
     }
 
-    /// <summary>Craques e perebas de cada jogo de um ano. Sem o ano, vale o do jogo mais recente.</summary>
-    public async Task<ChampionshipAwards> AwardsAsync(Guid championshipId, int? year, CancellationToken ct)
+    /// <summary>Craques e perebas de cada jogo de uma temporada, ou de todos os jogos quando ela não é informada.</summary>
+    public async Task<ChampionshipAwards> AwardsAsync(Guid championshipId, Guid? seasonId, CancellationToken ct)
     {
         var championship = await championships.GetAsync(championshipId, ct);
         var (_, me) = await access.MemberAsync(championship.ClubId, ct);
         var days = await gameDays.ListByChampionshipsAsync([championshipId], ct);
         var finished = days.Where(d => d.Status == GameDayStatus.Finished).OrderBy(d => d.Date).ToList();
-        var shownYear = year ?? finished.LastOrDefault()?.Date.Year ?? clock.Today().Year;
-        var shown = finished.Where(d => d.Date.Year == shownYear).ToList();
+        var season = seasonId is null ? null
+            : championship.Seasons.FirstOrDefault(s => s.Id == seasonId) ?? throw new NotFoundException("Temporada não encontrada.");
+        var shown = finished.Where(d => season is null || season.Contains(d.Date)).ToList();
         var byGame = (await ballots.ListByGamesAsync([.. shown.Select(d => d.Id)], ct)).ToLookup(b => b.GameDayId);
 
         // A mesma regra do jogo: quem ainda pode votar não vê o resultado.
@@ -131,8 +131,6 @@ public sealed class GameVotingService(
             [.. top.EntryIds.Select(id => day.GetEntry(id).PersonId is { } personId ? names[personId] : null).OrderBy(p => p?.Name)], top.Votes);
 
         return new ChampionshipAwards(
-            shownYear,
-            [.. finished.Select(d => d.Date.Year).Distinct().OrderDescending()],
             [.. results.Select(r => new GameAwards(
                 r.Day.Id, r.Day.Date, IsOpen(r.Day, GameBallot.ClosesOn(r.Day, days)), AwardOf(r.Day, r.Best), AwardOf(r.Day, r.Worst)))],
             hidden.Count);

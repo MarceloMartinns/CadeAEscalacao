@@ -131,17 +131,18 @@ public sealed class ChampionshipService(
         }
 
         championship.AddPlayer(personId, kind);
+        await UpdateOpenGamesAsync(championship, ct);
         await unitOfWork.SaveAsync(ct);
     }
 
     public Task UpdatePlayerAsync(Guid id, Guid personId, PlayerRequest request, CancellationToken ct) =>
-        ManageAsync(id, c => c.UpdatePlayer(personId, request.Kind, request.Positions, request.Rating), ct);
+        ManageRosterAsync(id, c => c.UpdatePlayer(personId, request.Kind, request.Positions, request.Rating), ct);
 
     public Task RemovePlayerAsync(Guid id, Guid personId, CancellationToken ct) =>
         ManageAsync(id, c => c.RemovePlayer(personId), ct);
 
     public Task CreatePairAsync(Guid id, Guid firstId, Guid secondId, CancellationToken ct) =>
-        ManageAsync(id, c => c.CreatePair(firstId, secondId), ct);
+        ManageRosterAsync(id, c => c.CreatePair(firstId, secondId), ct);
 
     public Task DissolvePairAsync(Guid id, Guid pairId, CancellationToken ct) => ManageAsync(id, c => c.DissolvePair(pairId), ct);
 
@@ -194,6 +195,24 @@ public sealed class ChampionshipService(
         var lines = IndividualRanking.Calculate(championship.Scoring, championship.RankingFor(season, clock.Today()), days);
         var names = await people.NamesAsync(lines.Select(l => l.PersonId), images, ct);
         return (championship, days, [.. lines.OrderBy(l => l.Place).ThenBy(l => names[l.PersonId].Name)], names);
+    }
+
+    /// <summary>Mudança no elenco ou nas duplas que vale também para os jogos já abertos.</summary>
+    private async Task ManageRosterAsync(Guid id, Action<Championship> change, CancellationToken ct)
+    {
+        var championship = await championships.GetAsync(id, ct);
+        await access.BoardAsync(championship.ClubId, ct);
+        change(championship);
+        await UpdateOpenGamesAsync(championship, ct);
+        await unitOfWork.SaveAsync(ct);
+    }
+
+    private async Task UpdateOpenGamesAsync(Championship championship, CancellationToken ct)
+    {
+        foreach (var day in await gameDays.ListOpenAsync(championship.Id, ct))
+        {
+            day.FollowRoster(championship);
+        }
     }
 
     private async Task ManageAsync(Guid id, Action<Championship> change, CancellationToken ct)

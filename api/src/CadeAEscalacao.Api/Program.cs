@@ -4,7 +4,9 @@ using CadeAEscalacao.Api.Auth;
 using CadeAEscalacao.Api.Common;
 using CadeAEscalacao.Api.Endpoints;
 using CadeAEscalacao.Application;
+using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Infrastructure;
+using CadeAEscalacao.Infrastructure.Notifications;
 using CadeAEscalacao.Infrastructure.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -15,6 +17,11 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddImageStorage(new SupabaseOptions(builder.Configuration["Supabase:Url"], builder.Configuration["Supabase:SecretKey"]));
+builder.Services.AddPush(new PushOptions(
+    builder.Configuration["Push:PublicKey"], builder.Configuration["Push:PrivateKey"], builder.Configuration["Push:Subject"] ?? builder.Configuration["SiteUrl"]));
+builder.Services.AddSingleton<NotificationQueue>();
+builder.Services.AddSingleton<INotificationQueue>(sp => sp.GetRequiredService<NotificationQueue>());
+builder.Services.AddHostedService<NotificationWorker>();
 builder.Services.AddAppAuthentication(builder.Configuration, builder.Environment);
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<AppExceptionHandler>();
@@ -57,10 +64,12 @@ app.MapAuthEndpoints();
 var api = app.MapGroup("/api").RequireAuthorization().AddEndpointFilter<ValidationFilter>();
 api.MapProfileEndpoints();
 api.MapClubEndpoints();
-api.MapTeamEndpoints();
 api.MapFriendlyEndpoints();
 api.MapChampionshipEndpoints();
 api.MapGameDayEndpoints();
 api.MapTournamentEndpoints();
+api.MapNotificationEndpoints();
+api.MapClubLifeEndpoints();
+api.MapFinanceEndpoints();
 
 await app.RunAsync();

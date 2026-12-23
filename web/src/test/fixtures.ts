@@ -1,5 +1,5 @@
 import type {
-  ChampionshipDetails, ClubDetails, ClubProfile, ClubRole, ClubSummary, Friendly, GameDayDetails, GameDaySummary, GameEntry, GameVoting, HomeFriendly, Me, Person,
+  ChampionshipDetails, ClubDetails, ClubProfile, ClubRole, ClubSummary, Friendly, GameDayDetails, GameDaySummary, GameEntry, GameVoting, HomeFriendly, Me, NotificationSettings, Person,
   PlayerProfile, RankingRow, RosterPlayer, VotingEntry,
 } from '../api/types'
 
@@ -24,6 +24,13 @@ export const me: Me = {
   },
 }
 
+/** Avisos com as chaves de envio configuradas e todos os assuntos ligados. */
+export const notificationSettings = (change: Partial<NotificationSettings> = {}): NotificationSettings => ({
+  publicKey: 'BChaveDeTeste_-', preferences: [
+    { kind: 'GameListOpened', enabled: true }, { kind: 'ClubMembership', enabled: true }, { kind: 'VotingOpened', enabled: true },
+  ], ...change,
+})
+
 export const clubProfile = (change: Partial<ClubProfile> = {}): ClubProfile => ({
   name: 'Clube Aurora', nickname: 'Aurora', colors: ['#B91C1C', '#FACC15'], country: 'BR', region: 'Paraná', modalities: ['Futsal', 'Volleyball'], isPublic: true, ...change,
 })
@@ -33,7 +40,7 @@ export const clubSummary = (role: ClubRole = 'President', profile = clubProfile(
 })
 
 export const clubDetails = (role: ClubRole = 'President', profile = clubProfile()): ClubDetails => ({
-  id: 'c1', profile, crestUrl: null, myId: ana.id, myRole: role, skills: [], joinRequests: [], invitations: [], members: [{ person: ana, role }],
+  id: 'c1', profile, contact: { pixKey: null, contact: null, isContactHidden: false }, crestUrl: null, myId: ana.id, myRole: role, skills: [], joinRequests: [], invitations: [], members: [{ person: ana, role }],
 })
 
 const player = (who: Person): RosterPlayer => ({ person: who, kind: 'Regular', positions: ['Ala'], rating: null, partnerId: null, rotationOrder: null })

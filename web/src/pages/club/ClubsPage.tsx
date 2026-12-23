@@ -86,10 +86,11 @@ export function ClubsPage() {
       {creating && (
         <ClubForm
           title="Criar clube" submitLabel="Criar clube" pending={pending} onClose={() => setCreating(false)}
-          onSubmit={({ profile, crest }) => void run(async () => {
+          onSubmit={({ profile, contact, crest }) => void run(async () => {
             const { id } = await api.post<CreatedId>('/api/clubs', profile)
-            // O clube já existe: se o escudo falhar, a pessoa está na tela dele e tenta de novo em Editar clube.
+            // O clube já existe: se o contato ou o escudo falhar, a pessoa está na tela dele e tenta de novo em Editar clube.
             navigate(`/clubes/${id}`)
+            if (contact) await api.put(`/api/clubs/${id}/contact`, contact)
             await saveImage(`/api/clubs/${id}/crest`, crest)
           }, 'Clube criado. Você é o presidente.')}
         />

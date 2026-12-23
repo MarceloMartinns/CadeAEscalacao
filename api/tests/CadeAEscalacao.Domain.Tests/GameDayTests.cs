@@ -72,7 +72,7 @@ public sealed class GameDayTests
         day.SignUp(championship, substitute);
         Assert.Equal(substitute, Assert.Single(day.Allocate(championship.Substitutes, NoHistory).Waiting).PersonId);
 
-        day.Withdraw(EntryOf(day, regulars[3]));
+        day.Withdraw(EntryOf(day, regulars[3]), new DateOnly(2026, 12, 1));
 
         Assert.Contains(day.Allocate(championship.Substitutes, NoHistory).Playing, e => e.PersonId == substitute);
     }
@@ -131,7 +131,7 @@ public sealed class GameDayTests
         var (championship, regulars) = ThreeASide();
         var substitute = AddSubstitute(championship, PlayerKind.FixedSubstitute);
         var day = Open(championship, Date, new HashSet<Guid>());
-        day.Withdraw(EntryOf(day, regulars[0]));
+        day.Withdraw(EntryOf(day, regulars[0]), new DateOnly(2026, 12, 1));
         day.SignUp(championship, substitute);
 
         day.SignUp(championship, regulars[0]);
@@ -159,14 +159,52 @@ public sealed class GameDayTests
         var (championship, regulars) = ThreeASide();
         var day = GameDay.Open(championship, Date, new HashSet<Guid>(), regulars[2]);
 
-        day.Withdraw(EntryOf(day, regulars[3]));
+        day.Withdraw(EntryOf(day, regulars[3]), new DateOnly(2026, 12, 1));
         Assert.Null(day.PartnerEntryId);
         day.SignUp(championship, regulars[3]);
         Assert.Equal(EntryOf(day, regulars[3]), day.PartnerEntryId);
 
-        day.Withdraw(EntryOf(day, regulars[2]));
+        day.Withdraw(EntryOf(day, regulars[2]), new DateOnly(2026, 12, 1));
         Assert.Null(day.CoachEntryId);
         Assert.Null(day.PartnerEntryId);
+    }
+
+    [Fact]
+    public void FollowRoster_NewRegularsAndPairsEnterTheOpenGame_WithoutChangingWhatWasChosen()
+    {
+        var (championship, regulars) = ThreeASide();
+        championship.RemovePlayer(regulars[1]);
+        var day = GameDay.Open(championship, Date, new HashSet<Guid> { regulars[5] }, regulars[0]);
+        championship.AddPlayer(regulars[1], PlayerKind.Regular);
+        championship.CreatePair(regulars[0], regulars[1]);
+        var substitute = AddSubstitute(championship, PlayerKind.FixedSubstitute);
+
+        day.FollowRoster(championship);
+
+        Assert.Equal(EntryOf(day, regulars[1]), day.PartnerEntryId);
+        Assert.True(day.FindByPerson(regulars[1])!.HasReservedSpot);
+        Assert.True(day.FindByPerson(regulars[5])!.IsOut);
+        Assert.Null(day.FindByPerson(substitute));
+
+        day.SetPartnerOfTheDay(EntryOf(day, regulars[2]));
+        day.FollowRoster(championship);
+        Assert.Equal(EntryOf(day, regulars[2]), day.PartnerEntryId);
+    }
+
+    [Fact]
+    public void FollowRoster_WithTheListClosed_OnlyFillsAMissingPartner()
+    {
+        var (championship, regulars) = ThreeASide();
+        championship.DissolvePair(championship.Pairs[0].Id);
+        var day = GameDay.Open(championship, Date, new HashSet<Guid>(), regulars[0]);
+        day.CloseList(championship, NoHistory);
+        var late = AddSubstitute(championship, PlayerKind.Regular);
+        championship.CreatePair(regulars[0], regulars[1]);
+
+        day.FollowRoster(championship);
+
+        Assert.Equal(EntryOf(day, regulars[1]), day.PartnerEntryId);
+        Assert.Null(day.FindByPerson(late));
     }
 
     [Fact]
@@ -286,7 +324,7 @@ public sealed class GameDayTests
         day.CloseList(championship, NoHistory);
         AssignEvenly(day);
         day.ChooseSide(championship, Side.B);
-        day.ReplacePlayer(championship, EntryOf(day, regulars[0]), substitute);
+        day.ReplacePlayer(championship, EntryOf(day, regulars[0]), substitute, Date);
         Guid[] others = [.. regulars.Skip(2).Append(substitute).Select(id => EntryOf(day, id))];
 
         Assert.Throws<DomainException>(() => day.AssignSides([.. others.Take(2)], [.. others.Skip(2)]));
@@ -328,7 +366,7 @@ public sealed class GameDayTests
         day.ChooseSide(championship, Side.A);
         var side = day.FindByPerson(regulars[2])!.Side;
 
-        day.ReplacePlayer(championship, EntryOf(day, regulars[2]), substitute);
+        day.ReplacePlayer(championship, EntryOf(day, regulars[2]), substitute, Date);
 
         Assert.Equal(side, day.FindByPerson(substitute)!.Side);
         Assert.False(day.FindByPerson(regulars[2])!.IsPlaying);

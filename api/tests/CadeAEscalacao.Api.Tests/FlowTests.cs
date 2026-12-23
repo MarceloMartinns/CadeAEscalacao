@@ -5,15 +5,15 @@ using CadeAEscalacao.Application.Clubs;
 using CadeAEscalacao.Application.Common;
 using CadeAEscalacao.Application.GameDays;
 using CadeAEscalacao.Application.Home;
+using CadeAEscalacao.Application.Notifications;
 using CadeAEscalacao.Application.People;
-using CadeAEscalacao.Application.Tournaments;
 using CadeAEscalacao.Domain.Championships;
 using CadeAEscalacao.Domain.Clubs;
 using CadeAEscalacao.Domain.Common;
 using CadeAEscalacao.Domain.Friendlies;
 using CadeAEscalacao.Domain.GameDays;
+using CadeAEscalacao.Domain.Notifications;
 using CadeAEscalacao.Domain.People;
-using CadeAEscalacao.Domain.Tournaments;
 using CadeAEscalacao.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -164,7 +164,7 @@ public sealed class FlowTests : IDisposable
         var incomplete = await ana.Http.PostAsJsonAsync("/api/clubs", new { name = "Só o nome" });
         Assert.Equal(HttpStatusCode.BadRequest, incomplete.StatusCode);
         var basketball = await ana.Http.PostAsJsonAsync(
-            $"{url}/teams", new TeamRequest("Cestinhas", Modality.Basketball, "#111111", []), ApiFactory.JsonOptions);
+            $"{url}/tournaments", new { name = "Cestinhas", modality = "Basketball", format = "League", scoring = (object?)null, startsOn = "2026-08-01", endsOn = "2026-11-30", doubleRound = false, groupCount = 2, qualifiersPerGroup = 2 }, ApiFactory.JsonOptions);
         Assert.Equal(HttpStatusCode.UnprocessableEntity, basketball.StatusCode);
     }
 
@@ -503,40 +503,37 @@ public sealed class FlowTests : IDisposable
         Assert.Equal(new SkillAverage(skillId, 2.5m, 2, 1), skill);
     }
 
-    [Fact]
-    public async Task Tournament_TwoClubsAndTwoTeamsOfTheSameClub()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OpenGame_RegularWhoLeftAndCameBack_EntersTheListAndIsThePartnerAgain(bool leavesTheClub)
     {
         var ana = await _factory.SignUpAsync("Ana");
+        var (clubId, championshipId, people) = await CreateChampionshipAsync(ana, 6);
+        var url = $"/api/championships/{championshipId}";
         var bia = await _factory.SignUpAsync("Bia");
-        var home = await ana.CreateAsync("/api/clubs", NewClub("Clube da Ana"));
-        var away = await bia.CreateAsync("/api/clubs", NewClub("Clube da Bia"));
-        var purple = await CreateTeamAsync(ana, home, "Roxo");
-        var green = await CreateTeamAsync(ana, home, "Verde");
-        var guests = await CreateTeamAsync(bia, away, "Visitantes");
-        var id = await ana.CreateAsync($"/api/clubs/{home}/tournaments", new
-        {
-            name = "Copa", modality = "Futsal", format = "Knockout", scoring = (object?)null, startsOn = "2026-08-01", endsOn = "2026-11-30", doubleRound = false, groupCount = 2, qualifiersPerGroup = 2,
-        });
+        var biaId = await JoinAsync(ana, bia, clubId);
+        await SetKindAsync(ana, championshipId, biaId, "Regular");
+        await ana.PostAsync($"{url}/pairs", new { firstId = people[0], secondId = biaId });
+        await ana.DeleteAsync(leavesTheClub ? $"/api/clubs/{clubId}/members/{biaId}" : $"{url}/players/{biaId}");
+        var dayId = await ana.CreateAsync($"{url}/game-days", new { date = "2026-12-20", coachPersonId = people[0], absentPersonIds = new[] { people[5] } });
 
-        await ana.PostAsync($"/api/tournaments/{id}/clubs", new { clubId = away });
-        Assert.Equal("Invitation", Assert.Single((await bia.GetAsync<HomeResponse>("/api/home")).Alerts).Kind);
-        await bia.PostAsync($"/api/tournaments/{id}/clubs/{away}/answer", new { accept = true });
-        await ana.PostAsync($"/api/tournaments/{id}/teams", new { teamId = purple });
-        await ana.PostAsync($"/api/tournaments/{id}/teams", new { teamId = green });
-        await bia.PostAsync($"/api/tournaments/{id}/teams", new { teamId = guests });
-        Assert.Equal(HttpStatusCode.Forbidden, (await bia.Http.PostAsJsonAsync($"/api/tournaments/{id}/start", new { })).StatusCode);
-        await ana.PostAsync($"/api/tournaments/{id}/start");
-
-        while ((await ana.GetAsync<TournamentDetails>($"/api/tournaments/{id}")).Fixtures
-               .FirstOrDefault(f => f is { HomeScore: null, HomeTeamId: not null, AwayTeamId: not null }) is { } next)
+        if (leavesTheClub)
         {
-            await ana.PutAsync($"/api/tournaments/{id}/fixtures/{next.Id}/result", new { homeScore = 1, awayScore = 1, penalties = new { home = 5, away = 4 } });
+            await JoinAsync(ana, bia, clubId);
+        }
+        else
+        {
+            await ana.PostAsync($"{url}/players", new { personId = biaId, kind = "Regular" });
         }
 
-        var final = await bia.GetAsync<TournamentDetails>($"/api/tournaments/{id}");
-        Assert.Equal(TournamentStatus.Finished, final.Status);
-        Assert.Contains(final.Teams, t => t.Id == final.ChampionTeamId);
-        Assert.False(final.IsOrganizer);
+        await ana.PostAsync($"{url}/pairs", new { firstId = people[0], secondId = biaId });
+
+        var day = await ana.GetAsync<GameDayDetails>($"/api/game-days/{dayId}");
+        var back = Assert.Single(day.Playing, e => e.Person?.Id == biaId);
+        Assert.Equal(back.Id, day.PartnerEntryId);
+        // Quem avisou que não vai continua fora.
+        Assert.Equal(people[5], Assert.Single(day.Out).Person!.Id);
     }
 
     private static readonly DateTimeOffset NextWeek = DateTimeOffset.UtcNow.AddDays(7);
@@ -665,7 +662,7 @@ public sealed class FlowTests : IDisposable
         Assert.Equal(["Bia", "Caio"], (await ana.GetAsync<ClubDetails>($"/api/clubs/{club}")).Invitations.Select(i => i.Person.Name));
 
         var alert = Assert.Single((await bia.GetAsync<HomeResponse>("/api/home")).Alerts);
-        Assert.Equal(("ClubInvitation", club, "Clube da Ana"), (alert.Kind, alert.ClubId, alert.ClubName));
+        Assert.Equal(("ClubInvitation", club, "Clube da Ana"), (alert.Kind, alert.ClubId!.Value, alert.Title));
         await bia.PostAsync($"/api/clubs/{club}/invitations/answer", new { accept = true });
         await caio.PostAsync($"/api/clubs/{club}/invitations/answer", new { accept = false });
 
@@ -707,6 +704,136 @@ public sealed class FlowTests : IDisposable
     }
 
     [Fact]
+    public async Task Notifications_DevicesAndPreferences_BelongToEachPerson()
+    {
+        var bia = await _factory.SignUpAsync("Bia");
+        var settings = await bia.GetAsync<NotificationSettings>("/api/notifications");
+        Assert.Equal("chave-publica-de-teste", settings.PublicKey);
+        Assert.All(settings.Preferences, p => Assert.True(p.Enabled));
+
+        await bia.PutAsync($"/api/notifications/preferences/{NotificationKind.VotingOpened}", new { enabled = false });
+        Assert.False((await bia.GetAsync<NotificationSettings>("/api/notifications")).Preferences.Single(p => p.Kind == NotificationKind.VotingOpened).Enabled);
+
+        // O mesmo formato que o navegador entrega, com o campo que a API não usa.
+        await bia.PutAsync("/api/notifications/devices", new { endpoint = "https://push.example.com/bia", expirationTime = (long?)null, keys = new { p256dh = "chave", auth = "segredo" } });
+        var insecure = await bia.Http.PutAsJsonAsync("/api/notifications/devices", new { endpoint = "http://push.example.com/x", keys = new { p256dh = "chave", auth = "segredo" } });
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, insecure.StatusCode);
+
+        // Outra pessoa não tira o aparelho de quem não é ela; no mesmo navegador, quem entra passa a receber.
+        var caio = await _factory.SignUpAsync("Caio");
+        await caio.PostAsync("/api/notifications/devices/remove", new { endpoint = "https://push.example.com/bia" });
+        var device = await Db(db => db.PushDevices.SingleAsync());
+        Assert.Equal((await bia.GetAsync<MeResponse>("/api/me")).PersonId, device.PersonId);
+        await caio.PutAsync("/api/notifications/devices", new { endpoint = "https://push.example.com/bia", keys = new { p256dh = "nova", auth = "outro" } });
+        Assert.Equal((await caio.GetAsync<MeResponse>("/api/me")).PersonId, (await Db(db => db.PushDevices.SingleAsync())).PersonId);
+
+        await caio.PostAsync("/api/notifications/devices/remove", new { endpoint = "https://push.example.com/bia" });
+        Assert.Equal(0, await Db(db => db.PushDevices.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Notifications_GameListOpened_GoesToTheRosterThatWantsIt_ButNotToWhoOpened()
+    {
+        var ana = await _factory.SignUpAsync("Ana");
+        var (clubId, championshipId, people) = await CreateChampionshipAsync(ana, regulars: 2);
+        await JoinWithDeviceAsync(ana, clubId, "Bia");
+        var (caio, _) = await JoinWithDeviceAsync(ana, clubId, "Caio");
+        await ana.PutAsync("/api/notifications/devices", new { endpoint = "https://push.example.com/ana", keys = new { p256dh = "chave", auth = "segredo" } });
+        await caio.PutAsync($"/api/notifications/preferences/{NotificationKind.GameListOpened}", new { enabled = false });
+
+        var dayId = await ana.CreateAsync($"/api/championships/{championshipId}/game-days", new { date = "2026-12-27", coachPersonId = people[0], absentPersonIds = Array.Empty<Guid>() });
+
+        var sent = Assert.Single(_factory.Push.Sent);
+        Assert.Equal(("https://push.example.com/bia", "Lista aberta: Domingo"), (sent.Endpoint, sent.Title));
+        Assert.Equal("Jogo de domingo, 27/12. Ponha seu nome na lista.", sent.Body);
+        Assert.Equal($"/jogos/{dayId}", sent.Url);
+    }
+
+    [Fact]
+    public async Task Notifications_VotingOpensOnlyOnce_ForWhoPlayed()
+    {
+        var ana = await _factory.SignUpAsync("Ana");
+        var (clubId, championshipId, people) = await CreateChampionshipAsync(ana, regulars: 5);
+        var (_, biaId) = await JoinWithDeviceAsync(ana, clubId, "Bia");
+        var (_, caioId) = await JoinWithDeviceAsync(ana, clubId, "Caio");
+        await SetKindAsync(ana, championshipId, biaId, "Regular");
+        await ana.PutAsync("/api/notifications/devices", new { endpoint = "https://push.example.com/ana", keys = new { p256dh = "chave", auth = "segredo" } });
+        await ana.PostAsync($"/api/championships/{championshipId}/pairs", new { firstId = people[0], secondId = people[1] });
+        var dayId = await ana.CreateAsync($"/api/championships/{championshipId}/game-days", new { date = "2026-12-27", coachPersonId = people[0], absentPersonIds = Array.Empty<Guid>() });
+        await ana.PostAsync($"/api/game-days/{dayId}/close");
+        var day = await ana.GetAsync<GameDayDetails>($"/api/game-days/{dayId}");
+        var others = day.Playing.Select(e => e.Id).Where(id => id != day.CoachEntryId && id != day.PartnerEntryId).ToList();
+        await ana.PutAsync($"/api/game-days/{dayId}/sides", new { sideA = others.Take(2), sideB = others.Skip(2) });
+        await ana.PutAsync($"/api/game-days/{dayId}/choice", new { side = "B" });
+        _factory.Push.Clear();
+
+        await ana.PutAsync($"/api/game-days/{dayId}/result", new { scoreA = 5, scoreB = 3 });
+        // Corrigir o placar não avisa de novo.
+        await ana.PutAsync($"/api/game-days/{dayId}/result", new { scoreA = 5, scoreB = 4 });
+
+        // A Caio está no elenco, mas não jogou; a Ana lançou o placar.
+        Assert.DoesNotContain(day.Playing, e => e.Person?.Id == caioId);
+        var sent = Assert.Single(_factory.Push.Sent);
+        Assert.Equal(("https://push.example.com/bia", "Votação aberta: Domingo", $"/jogos/{dayId}"), (sent.Endpoint, sent.Title, sent.Url));
+        Assert.Equal("Jogo de domingo, 27/12: 5 x 3. Vote nos craques e perebas.", sent.Body);
+    }
+
+    [Fact]
+    public async Task Notifications_InvitationGoesToTheGuest_AndJoinRequestToTheBoard()
+    {
+        var ana = await _factory.SignUpAsync("Ana");
+        var clubId = await ana.CreateAsync("/api/clubs", NewClub("Clube da Ana"));
+        await ana.PutAsync("/api/notifications/devices", new { endpoint = "https://push.example.com/ana", keys = new { p256dh = "chave", auth = "segredo" } });
+        var bia = await _factory.SignUpAsync("Bia");
+        await bia.PutAsync("/api/notifications/devices", new { endpoint = "https://push.example.com/bia", keys = new { p256dh = "chave", auth = "segredo" } });
+        var caio = await _factory.SignUpAsync("Caio");
+
+        await ana.PostAsync($"/api/clubs/{clubId}/invitations", new { personId = (await bia.GetAsync<MeResponse>("/api/me")).PersonId });
+        await caio.PostAsync($"/api/clubs/{clubId}/join-requests");
+
+        Assert.Equal(
+            [
+                ("https://push.example.com/bia", "Convite do Clube da Ana", "/"),
+                ("https://push.example.com/ana", "Pedido para entrar no Clube da Ana", $"/clubes/{clubId}?aba=membros"),
+            ],
+            _factory.Push.Sent.Select(s => (s.Endpoint, s.Title, s.Url)));
+        Assert.Equal("Caio quer entrar no clube.", _factory.Push.Sent[1].Body);
+    }
+
+    [Fact]
+    public async Task Notifications_DeviceThatNoLongerExists_IsForgotten()
+    {
+        var ana = await _factory.SignUpAsync("Ana");
+        var clubId = await ana.CreateAsync("/api/clubs", NewClub("Clube da Ana"));
+        await ana.PutAsync("/api/notifications/devices", new { endpoint = "https://push.example.com/velho", keys = new { p256dh = "chave", auth = "segredo" } });
+        _factory.Push.Gone["https://push.example.com/velho"] = true;
+
+        await (await _factory.SignUpAsync("Bia")).PostAsync($"/api/clubs/{clubId}/join-requests");
+
+        Assert.Single(_factory.Push.Sent);
+        Assert.Equal(0, await Db(db => db.PushDevices.CountAsync()));
+    }
+
+    /// <summary>Consulta direto no banco de teste.</summary>
+    private async Task<T> Db<T>(Func<AppDbContext, Task<T>> query)
+    {
+        using var scope = _factory.Services.CreateScope();
+        return await query(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
+
+    /// <summary>Entra no clube por convite, com um aparelho cadastrado.</summary>
+    private async Task<(ApiClient Client, Guid PersonId)> JoinWithDeviceAsync(ApiClient president, Guid clubId, string nickname)
+    {
+        var client = await _factory.SignUpAsync(nickname);
+        var personId = (await client.GetAsync<MeResponse>("/api/me")).PersonId!.Value;
+        await president.PostAsync($"/api/clubs/{clubId}/invitations", new { personId });
+        await client.PostAsync($"/api/clubs/{clubId}/invitations/answer", new { accept = true });
+        await client.PutAsync("/api/notifications/devices", new { endpoint = $"https://push.example.com/{nickname.ToLowerInvariant()}", keys = new { p256dh = "chave", auth = "segredo" } });
+        _factory.Push.Clear();
+        return (client, personId);
+    }
+
+    [Fact]
     public async Task Me_AccountLinkedToAPlayerWithoutProfile_AsksToCompleteIt()
     {
         var ana = await _factory.SignUpAsync("Ana");
@@ -740,8 +867,8 @@ public sealed class FlowTests : IDisposable
         var (dbA, dbB) = (first.ServiceProvider.GetRequiredService<AppDbContext>(), second.ServiceProvider.GetRequiredService<AppDbContext>());
         var (dayA, dayB) = (await dbA.GameDays.SingleAsync(d => d.Id == dayId), await dbB.GameDays.SingleAsync(d => d.Id == dayId));
 
-        dayA.Withdraw(dayA.FindByPerson(people[1])!.Id);
-        dayB.Withdraw(dayB.FindByPerson(people[2])!.Id);
+        dayA.Withdraw(dayA.FindByPerson(people[1])!.Id, new DateOnly(2026, 12, 1));
+        dayB.Withdraw(dayB.FindByPerson(people[2])!.Id, new DateOnly(2026, 12, 1));
         await dbA.SaveAsync(CancellationToken.None);
 
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => dbB.SaveAsync(CancellationToken.None));
@@ -785,7 +912,7 @@ public sealed class FlowTests : IDisposable
         Assert.Equal((1, null), (unseen.HiddenGames, unseen.Players.Single(p => p.Person.Id == people[2]).SeasonAverage));
         var awardsUrl = $"/api/championships/{championshipId}/awards";
         var hidden = await ana.GetAsync<ChampionshipAwards>(awardsUrl);
-        Assert.Equal((2020, 1, 0), (hidden.Year, hidden.HiddenGames, hidden.Games.Count));
+        Assert.Equal((1, 0), (hidden.HiddenGames, hidden.Games.Count));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, await VoteAsync(ana, mine, 5));
         Assert.Equal(HttpStatusCode.OK, await VoteAsync(ana, target, 5));
         Assert.Equal(HttpStatusCode.UnprocessableEntity, await VoteAsync(ana, target, 4));
@@ -804,7 +931,11 @@ public sealed class FlowTests : IDisposable
         var awards = Assert.Single((await ana.GetAsync<ChampionshipAwards>(awardsUrl)).Games);
         Assert.Equal((true, 1, people[2]), (awards.IsOpen, awards.Best.Votes, Assert.Single(awards.Best.People)!.Id));
         Assert.Empty(awards.Worst.People);
-        Assert.Empty((await ana.GetAsync<ChampionshipAwards>($"{awardsUrl}?year=2021")).Games);
+        // Por temporada, não por ano: a de 2026 não tem o jogo de 2020.
+        var seasons = (await ana.GetAsync<ChampionshipDetails>($"/api/championships/{championshipId}")).Seasons;
+        Assert.Single((await ana.GetAsync<ChampionshipAwards>($"{awardsUrl}?seasonId={seasons.Single(s => s.Name == "2020").Id}")).Games);
+        Assert.Empty((await ana.GetAsync<ChampionshipAwards>($"{awardsUrl}?seasonId={seasons.Single(s => s.Name != "2020").Id}")).Games);
+        Assert.Equal(HttpStatusCode.NotFound, (await ana.Http.GetAsync($"{awardsUrl}?seasonId={Guid.NewGuid()}")).StatusCode);
 
         // O jogo seguinte, já passado, fecha a votação.
         await ana.CreateAsync($"/api/championships/{championshipId}/game-days", new { date = "2020-01-12", coachPersonId = people[0], absentPersonIds = Array.Empty<Guid>() });
@@ -814,8 +945,6 @@ public sealed class FlowTests : IDisposable
         Assert.Equal(new DateOnly(2020, 1, 12), closed.ClosesOn);
     }
 
-    private static Task<Guid> CreateTeamAsync(ApiClient client, Guid clubId, string name) => client.CreateAsync(
-        $"/api/clubs/{clubId}/teams", new { name, modality = "Futsal", color = "#6D28D9", playerIds = Array.Empty<Guid>() });
 
     /// <summary>Clube com campeonato 3 x 3. O índice 0 é a presidente; os outros não têm conta.</summary>
     private static async Task<(Guid ClubId, Guid ChampionshipId, List<Guid> People)> CreateChampionshipAsync(ApiClient president, int regulars)

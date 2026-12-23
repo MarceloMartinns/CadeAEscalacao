@@ -69,6 +69,12 @@ public sealed record ClubProfile(
     IReadOnlyList<Modality> Modalities,
     bool IsPublic);
 
+/// <summary>Como pagar e falar com o clube. Só os membros recebem estes dados.</summary>
+/// <param name="PixKey">Chave Pix dos pagamentos. Todos os membros veem.</param>
+/// <param name="Contact">Telefone, e-mail ou outro contato, em texto livre.</param>
+/// <param name="IsContactHidden">O contato fica só para a diretoria.</param>
+public sealed record ClubContact(string? PixKey, string? Contact, bool IsContactHidden);
+
 /// <summary>
 /// Clube: um presidente, vários vices e os membros. O presidente e os vices formam a diretoria.
 /// Só o presidente mexe no poder: elege e remove vices e passa a presidência.
@@ -100,6 +106,12 @@ public sealed class Club : AggregateRoot
     public List<Modality> Modalities { get; private set; } = [];
 
     public bool IsPublic { get; private set; }
+
+    public string? PixKey { get; private set; }
+
+    public string? Contact { get; private set; }
+
+    public bool IsContactHidden { get; private set; }
 
     /// <summary>Onde está a imagem do escudo no armazenamento. Sem escudo, é nulo.</summary>
     public string? CrestPath { get; private set; }
@@ -145,6 +157,18 @@ public sealed class Club : AggregateRoot
         Modalities = [.. profile.Modalities.Distinct().Order()];
         IsPublic = profile.IsPublic;
     }
+
+    public void UpdateContact(ClubContact contact)
+    {
+        PixKey = string.IsNullOrWhiteSpace(contact.PixKey) ? null : Guard.Text(contact.PixKey, "Chave Pix", 140);
+        Contact = string.IsNullOrWhiteSpace(contact.Contact) ? null : Guard.Text(contact.Contact, "Contato", 140);
+        IsContactHidden = contact.IsContactHidden;
+    }
+
+    /// <summary>Contato que a pessoa pode ver: o escondido vai só para a diretoria.</summary>
+    public ClubContact ContactFor(Guid personId) => IsContactHidden && !IsBoard(personId)
+        ? new ClubContact(PixKey, null, false)
+        : new ClubContact(PixKey, Contact, IsContactHidden);
 
     /// <summary>Troca ou tira o escudo. Devolve o anterior, para a imagem dele ser apagada.</summary>
     public string? ChangeCrest(string? path)

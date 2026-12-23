@@ -23,7 +23,7 @@ export const awardColor = { best: '#15803D', worst: '#C2410C' } as const
 export const seriesColors = ['#257DE0', '#F47230', '#00B894', '#F2A600', '#EE7FAC', '#6A4CE2']
 export const otherColor = '#8A968E'
 
-export const createTheme = ({ main, dark, border, surface }: Brand) => createTesseraTheme({
+export const createTheme = ({ main, dark, soft, border, surface }: Brand) => createTesseraTheme({
   palette: {
     primary: { main, dark, light: border },
     secondary: { main: '#9A3412' },
@@ -31,6 +31,15 @@ export const createTheme = ({ main, dark, border, surface }: Brand) => createTes
   },
   typography: { button: { textTransform: 'none' } },
   components: {
+    // Títulos dos grupos nas listas com busca: o primeiro na cor do clube; os seguintes em cinza, depois de um divisor.
+    MuiListSubheader: {
+      styleOverrides: {
+        root: {
+          '.MuiAutocomplete-listbox [role="group"] > &': { backgroundColor: soft, color: dark, fontWeight: 700, lineHeight: '36px' },
+          '.MuiAutocomplete-listbox [role="group"] + [role="group"] > &': { marginTop: 8, borderTop: '1px solid #9CA3AF', backgroundColor: '#E5E7EB', color: '#374151' },
+        },
+      },
+    },
     // A margem do MUI (-11px) conta com um respiro que o círculo do Tessera não tem: sem isto, ele passa 2px do título.
     MuiFormControlLabel: { styleOverrides: { root: { '&:has(.MuiRadio-root)': { marginLeft: -9 } } } },
   },

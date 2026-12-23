@@ -1,10 +1,15 @@
 using CadeAEscalacao.Application.Abstractions;
+using CadeAEscalacao.Domain.Bets;
 using CadeAEscalacao.Domain.Championships;
 using CadeAEscalacao.Domain.Clubs;
 using CadeAEscalacao.Domain.Common;
+using CadeAEscalacao.Domain.Finance;
+using CadeAEscalacao.Domain.Forum;
 using CadeAEscalacao.Domain.Friendlies;
 using CadeAEscalacao.Domain.GameDays;
+using CadeAEscalacao.Domain.Notifications;
 using CadeAEscalacao.Domain.People;
+using CadeAEscalacao.Domain.Records;
 using CadeAEscalacao.Domain.Tournaments;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -28,8 +33,6 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<SkillVote> SkillVotes => Set<SkillVote>();
 
-    public DbSet<Team> Teams => Set<Team>();
-
     public DbSet<Championship> Championships => Set<Championship>();
 
     public DbSet<GameDay> GameDays => Set<GameDay>();
@@ -39,6 +42,20 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Tournament> Tournaments => Set<Tournament>();
 
     public DbSet<Friendly> Friendlies => Set<Friendly>();
+
+    public DbSet<PushDevice> PushDevices => Set<PushDevice>();
+
+    public DbSet<Topic> Topics => Set<Topic>();
+
+    public DbSet<ClubRecord> ClubRecords => Set<ClubRecord>();
+
+    public DbSet<Wager> Wagers => Set<Wager>();
+
+    public DbSet<ChampionshipBilling> ChampionshipBillings => Set<ChampionshipBilling>();
+
+    public DbSet<LedgerEntry> LedgerEntries => Set<LedgerEntry>();
+
+    public DbSet<ExpenseSplit> ExpenseSplits => Set<ExpenseSplit>();
 
     public async Task SaveAsync(CancellationToken ct) => await SaveChangesAsync(ct);
 

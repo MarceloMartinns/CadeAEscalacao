@@ -155,7 +155,7 @@ describe('aviso do amistoso no Início', () => {
   })
 
   it('o convite leva a diretoria para a aba de amistosos', async () => {
-    const user = openHome({ alerts: [{ kind: 'FriendlyInvitation', clubId: 'c1', clubName: 'Clube Aurora', tournamentId: null, text: 'Estrela convidou o clube para um amistoso.' }] })
+    const user = openHome({ alerts: [{ kind: 'FriendlyInvitation', clubId: 'c1', title: 'Clube Aurora', tournamentId: null, text: 'Estrela convidou o clube para um amistoso.' }] })
     serve({ 'GET /api/clubs/c1/friendlies': [] })
     await user.click(await screen.findByRole('button', { name: 'Responder' }))
     expect(await screen.findByText('Nenhum amistoso aberto')).toBeInTheDocument()

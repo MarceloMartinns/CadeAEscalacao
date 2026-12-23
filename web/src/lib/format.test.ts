@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { toPeriod } from '../components/PeriodFields'
 import { countryName, countryOptions } from './countries'
-import { formatDate, formatLongDate, formatResult, formatSigned, parseDate, toIsoDate } from './format'
+import { addMonths, formatDay, formatMonth, formatDate, formatLongDate, formatResult, formatSigned, parseDate, shortDate, toIsoDate } from './format'
 
 describe('datas', () => {
   it('a data da API não muda de dia ao ir e voltar', () => {
@@ -39,4 +39,10 @@ describe('placar', () => {
 it('todo país da lista tem nome em português', () => {
   expect(countryName('BR')).toBe('Brasil')
   expect(countryOptions.filter(({ value, label }) => value === label)).toEqual([])
+})
+
+it('anda pelos meses, inclusive na virada do ano', () => {
+  expect([addMonths('2026-12', 1), addMonths('2026-01', -1)]).toEqual(['2027-01', '2025-12'])
+  expect([formatMonth('2026-12'), formatDay('2026-12-06')]).toEqual(['dezembro de 2026', '06/12'])
+  expect(shortDate('2026-12-13')).toEqual({ day: '13/12', weekday: 'Dom' })
 })

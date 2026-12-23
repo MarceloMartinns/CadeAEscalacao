@@ -24,6 +24,66 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("CadeAEscalacao.Domain.Bets.Wager", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<int>("Amount")
+                        .HasColumnType("integer")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid?>("ChampionshipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("championship_id");
+
+                    b.Property<Guid>("ClubId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("club_id");
+
+                    b.Property<Guid?>("FriendlyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("friendly_id");
+
+                    b.Property<string>("Outcome")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("outcome");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_id");
+
+                    b.Property<Guid?>("PickedPersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("picked_person_id");
+
+                    b.Property<Guid?>("SeasonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("season_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_wagers");
+
+                    b.HasIndex("ChampionshipId")
+                        .HasDatabaseName("ix_wagers_championship_id");
+
+                    b.HasIndex("FriendlyId")
+                        .HasDatabaseName("ix_wagers_friendly_id");
+
+                    b.HasIndex("PersonId")
+                        .HasDatabaseName("ix_wagers_person_id");
+
+                    b.HasIndex("ClubId", "PersonId", "FriendlyId", "SeasonId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_wagers_club_id_person_id_friendly_id_season_id");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("ClubId", "PersonId", "FriendlyId", "SeasonId"), false);
+
+                    b.ToTable("wagers", "app");
+                });
+
             modelBuilder.Entity("CadeAEscalacao.Domain.Championships.Championship", b =>
                 {
                     b.Property<Guid>("Id")
@@ -164,6 +224,11 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("colors");
 
+                    b.Property<string>("Contact")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("contact");
+
                     b.Property<string>("Country")
                         .IsRequired()
                         .HasMaxLength(256)
@@ -174,6 +239,10 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)")
                         .HasColumnName("crest_path");
+
+                    b.Property<bool>("IsContactHidden")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_contact_hidden");
 
                     b.Property<bool>("IsPublic")
                         .HasColumnType("boolean")
@@ -195,6 +264,11 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)")
                         .HasColumnName("nickname");
+
+                    b.Property<string>("PixKey")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("pix_key");
 
                     b.Property<string>("Region")
                         .HasMaxLength(256)
@@ -254,7 +328,47 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                     b.ToTable("skill_votes", "app");
                 });
 
-            modelBuilder.Entity("CadeAEscalacao.Domain.Clubs.Team", b =>
+            modelBuilder.Entity("CadeAEscalacao.Domain.Finance.ChampionshipBilling", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ChampionshipId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("championship_id");
+
+                    b.Property<Guid>("ClubId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("club_id");
+
+                    b.Property<int>("NoticeDays")
+                        .HasColumnType("integer")
+                        .HasColumnName("notice_days");
+
+                    b.Property<DateOnly>("StartsOn")
+                        .HasColumnType("date")
+                        .HasColumnName("starts_on");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_championship_billings");
+
+                    b.HasIndex("ChampionshipId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_championship_billings_championship_id");
+
+                    b.HasIndex("ClubId")
+                        .HasDatabaseName("ix_championship_billings_club_id");
+
+                    b.ToTable("championship_billings", "app");
+                });
+
+            modelBuilder.Entity("CadeAEscalacao.Domain.Finance.ExpenseSplit", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
@@ -264,23 +378,20 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("club_id");
 
-                    b.Property<string>("Color")
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(256)
                         .HasColumnType("character varying(256)")
-                        .HasColumnName("color");
+                        .HasColumnName("title");
 
-                    b.Property<string>("Modality")
-                        .IsRequired()
-                        .HasMaxLength(40)
-                        .HasColumnType("character varying(40)")
-                        .HasColumnName("modality");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(256)
-                        .HasColumnType("character varying(256)")
-                        .HasColumnName("name");
+                    b.Property<decimal>("Total")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("total");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -288,12 +399,113 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .HasColumnName("version");
 
                     b.HasKey("Id")
-                        .HasName("pk_teams");
+                        .HasName("pk_expense_splits");
 
                     b.HasIndex("ClubId")
-                        .HasDatabaseName("ix_teams_club_id");
+                        .HasDatabaseName("ix_expense_splits_club_id");
 
-                    b.ToTable("teams", "app");
+                    b.ToTable("expense_splits", "app");
+                });
+
+            modelBuilder.Entity("CadeAEscalacao.Domain.Finance.LedgerEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<Guid>("ClubId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("club_id");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("note");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ledger_entries");
+
+                    b.HasIndex("PersonId")
+                        .HasDatabaseName("ix_ledger_entries_person_id");
+
+                    b.HasIndex("ClubId", "PersonId")
+                        .HasDatabaseName("ix_ledger_entries_club_id_person_id");
+
+                    b.ToTable("ledger_entries", "app");
+                });
+
+            modelBuilder.Entity("CadeAEscalacao.Domain.Forum.Topic", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AuthorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("author_id");
+
+                    b.Property<string>("Body")
+                        .HasMaxLength(4000)
+                        .HasColumnType("character varying(4000)")
+                        .HasColumnName("body");
+
+                    b.Property<Guid>("ClubId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("club_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<DateTimeOffset>("LastActivityAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_activity_at");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("title");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_topics");
+
+                    b.HasIndex("AuthorId")
+                        .HasDatabaseName("ix_topics_author_id");
+
+                    b.HasIndex("ClubId")
+                        .HasDatabaseName("ix_topics_club_id");
+
+                    b.ToTable("topics", "app");
                 });
 
             modelBuilder.Entity("CadeAEscalacao.Domain.Friendlies.Friendly", b =>
@@ -462,6 +674,52 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                     b.ToTable("game_days", "app");
                 });
 
+            modelBuilder.Entity("CadeAEscalacao.Domain.Notifications.PushDevice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("auth");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("endpoint");
+
+                    b.Property<string>("P256dh")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("p256dh");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("person_id");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_push_devices");
+
+                    b.HasIndex("Endpoint")
+                        .IsUnique()
+                        .HasDatabaseName("ix_push_devices_endpoint");
+
+                    b.HasIndex("PersonId")
+                        .HasDatabaseName("ix_push_devices_person_id");
+
+                    b.ToTable("push_devices", "app");
+                });
+
             modelBuilder.Entity("CadeAEscalacao.Domain.People.Person", b =>
                 {
                     b.Property<Guid>("Id")
@@ -497,6 +755,13 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasDefaultValue("")
                         .HasColumnName("modalities");
+
+                    b.Property<string>("MutedNotifications")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("muted_notifications");
 
                     b.Property<string>("Nickname")
                         .HasMaxLength(256)
@@ -542,15 +807,62 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                     b.ToTable("people", "app");
                 });
 
+            modelBuilder.Entity("CadeAEscalacao.Domain.Records.ClubRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ClubId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("club_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("title");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_club_records");
+
+                    b.HasIndex("ClubId")
+                        .HasDatabaseName("ix_club_records_club_id");
+
+                    b.ToTable("club_records", "app");
+                });
+
             modelBuilder.Entity("CadeAEscalacao.Domain.Tournaments.Tournament", b =>
                 {
                     b.Property<Guid>("Id")
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<Guid?>("ChampionTeamId")
+                    b.Property<bool>("AllowsDraw")
+                        .HasColumnType("boolean")
+                        .HasColumnName("allows_draw");
+
+                    b.Property<Guid?>("ChampionId")
                         .HasColumnType("uuid")
-                        .HasColumnName("champion_team_id");
+                        .HasColumnName("champion_id");
+
+                    b.Property<Guid?>("ClubId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("club_id");
+
+                    b.Property<Guid?>("CreatorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("creator_id");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("description");
 
                     b.Property<bool>("DoubleRound")
                         .HasColumnType("boolean")
@@ -570,8 +882,17 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("group_count");
 
-                    b.Property<string>("Modality")
+                    b.Property<bool>("IsPublic")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_public");
+
+                    b.Property<string>("Kind")
                         .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("kind");
+
+                    b.Property<string>("Modality")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("modality");
@@ -582,13 +903,14 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("name");
 
-                    b.Property<Guid>("OrganizerClubId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("organizer_club_id");
-
                     b.Property<int>("QualifiersPerGroup")
                         .HasColumnType("integer")
                         .HasColumnName("qualifiers_per_group");
+
+                    b.Property<string>("Sport")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
+                        .HasColumnName("sport");
 
                     b.Property<DateOnly>("StartsOn")
                         .HasColumnType("date")
@@ -633,8 +955,14 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_tournaments");
 
-                    b.HasIndex("OrganizerClubId")
-                        .HasDatabaseName("ix_tournaments_organizer_club_id");
+                    b.HasIndex("ClubId")
+                        .HasDatabaseName("ix_tournaments_club_id");
+
+                    b.HasIndex("CreatorId")
+                        .HasDatabaseName("ix_tournaments_creator_id");
+
+                    b.HasIndex("IsPublic")
+                        .HasDatabaseName("ix_tournaments_is_public");
 
                     b.ToTable("tournaments", "app");
                 });
@@ -811,6 +1139,35 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .HasName("pk_user_tokens");
 
                     b.ToTable("user_tokens", "app");
+                });
+
+            modelBuilder.Entity("CadeAEscalacao.Domain.Bets.Wager", b =>
+                {
+                    b.HasOne("CadeAEscalacao.Domain.Championships.Championship", null)
+                        .WithMany()
+                        .HasForeignKey("ChampionshipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_wagers_championships_championship_id");
+
+                    b.HasOne("CadeAEscalacao.Domain.Clubs.Club", null)
+                        .WithMany()
+                        .HasForeignKey("ClubId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_wagers_clubs_club_id");
+
+                    b.HasOne("CadeAEscalacao.Domain.Friendlies.Friendly", null)
+                        .WithMany()
+                        .HasForeignKey("FriendlyId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_wagers_friendlies_friendly_id");
+
+                    b.HasOne("CadeAEscalacao.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_wagers_people_person_id");
                 });
 
             modelBuilder.Entity("CadeAEscalacao.Domain.Championships.Championship", b =>
@@ -1226,54 +1583,385 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_skill_votes_people_voter_id");
                 });
 
-            modelBuilder.Entity("CadeAEscalacao.Domain.Clubs.Team", b =>
+            modelBuilder.Entity("CadeAEscalacao.Domain.Finance.ChampionshipBilling", b =>
                 {
+                    b.HasOne("CadeAEscalacao.Domain.Championships.Championship", null)
+                        .WithMany()
+                        .HasForeignKey("ChampionshipId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_championship_billings_championships_championship_id");
+
                     b.HasOne("CadeAEscalacao.Domain.Clubs.Club", null)
                         .WithMany()
                         .HasForeignKey("ClubId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_teams_clubs_club_id");
+                        .HasConstraintName("fk_championship_billings_clubs_club_id");
 
-                    b.OwnsMany("CadeAEscalacao.Domain.Clubs.TeamPlayer", "Players", b1 =>
+                    b.OwnsMany("CadeAEscalacao.Domain.Finance.ChargeOverride", "Overrides", b1 =>
                         {
                             b1.Property<Guid>("Id")
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
+                            b1.Property<Guid>("BillingId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("billing_id");
+
+                            b1.Property<Guid>("GameDayId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("game_day_id");
+
+                            b1.Property<bool>("IsCharged")
+                                .HasColumnType("boolean")
+                                .HasColumnName("is_charged");
+
                             b1.Property<Guid>("PersonId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("person_id");
 
-                            b1.Property<Guid>("TeamId")
-                                .HasColumnType("uuid")
-                                .HasColumnName("team_id");
-
                             b1.HasKey("Id")
-                                .HasName("pk_team_players");
+                                .HasName("pk_charge_overrides");
+
+                            b1.HasIndex("BillingId")
+                                .HasDatabaseName("ix_charge_overrides_billing_id");
 
                             b1.HasIndex("PersonId")
-                                .HasDatabaseName("ix_team_players_person_id");
+                                .HasDatabaseName("ix_charge_overrides_person_id");
 
-                            b1.HasIndex("TeamId", "PersonId")
+                            b1.HasIndex("GameDayId", "PersonId")
                                 .IsUnique()
-                                .HasDatabaseName("ix_team_players_team_id_person_id");
+                                .HasDatabaseName("ix_charge_overrides_game_day_id_person_id");
 
-                            b1.ToTable("team_players", "app");
+                            b1.ToTable("charge_overrides", "app");
+
+                            b1.WithOwner()
+                                .HasForeignKey("BillingId")
+                                .HasConstraintName("fk_charge_overrides_championship_billings_billing_id");
+
+                            b1.HasOne("CadeAEscalacao.Domain.GameDays.GameDay", null)
+                                .WithMany()
+                                .HasForeignKey("GameDayId")
+                                .OnDelete(DeleteBehavior.Cascade)
+                                .IsRequired()
+                                .HasConstraintName("fk_charge_overrides_game_days_game_day_id");
 
                             b1.HasOne("CadeAEscalacao.Domain.People.Person", null)
                                 .WithMany()
                                 .HasForeignKey("PersonId")
                                 .OnDelete(DeleteBehavior.Restrict)
                                 .IsRequired()
-                                .HasConstraintName("fk_team_players_people_person_id");
-
-                            b1.WithOwner()
-                                .HasForeignKey("TeamId")
-                                .HasConstraintName("fk_team_players_teams_team_id");
+                                .HasConstraintName("fk_charge_overrides_people_person_id");
                         });
 
-                    b.Navigation("Players");
+                    b.OwnsMany("CadeAEscalacao.Domain.Finance.GamePrice", "Prices", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid>("BillingId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("billing_id");
+
+                            b1.Property<DateOnly>("From")
+                                .HasColumnType("date")
+                                .HasColumnName("starts_on");
+
+                            b1.Property<decimal>("Guest")
+                                .HasPrecision(10, 2)
+                                .HasColumnType("numeric(10,2)")
+                                .HasColumnName("guest");
+
+                            b1.Property<decimal>("Regular")
+                                .HasPrecision(10, 2)
+                                .HasColumnType("numeric(10,2)")
+                                .HasColumnName("regular");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_game_prices");
+
+                            b1.HasIndex("BillingId")
+                                .HasDatabaseName("ix_game_prices_billing_id");
+
+                            b1.ToTable("game_prices", "app");
+
+                            b1.WithOwner()
+                                .HasForeignKey("BillingId")
+                                .HasConstraintName("fk_game_prices_championship_billings_billing_id");
+                        });
+
+                    b.Navigation("Overrides");
+
+                    b.Navigation("Prices");
+                });
+
+            modelBuilder.Entity("CadeAEscalacao.Domain.Finance.ExpenseSplit", b =>
+                {
+                    b.HasOne("CadeAEscalacao.Domain.Clubs.Club", null)
+                        .WithMany()
+                        .HasForeignKey("ClubId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_expense_splits_clubs_club_id");
+
+                    b.OwnsMany("CadeAEscalacao.Domain.Finance.SplitShare", "Shares", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<decimal>("Amount")
+                                .HasPrecision(10, 2)
+                                .HasColumnType("numeric(10,2)")
+                                .HasColumnName("amount");
+
+                            b1.Property<bool>("IsPaid")
+                                .HasColumnType("boolean")
+                                .HasColumnName("is_paid");
+
+                            b1.Property<Guid>("PersonId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("person_id");
+
+                            b1.Property<Guid>("SplitId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("split_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_expense_shares");
+
+                            b1.HasIndex("PersonId")
+                                .HasDatabaseName("ix_expense_shares_person_id");
+
+                            b1.HasIndex("SplitId", "PersonId")
+                                .IsUnique()
+                                .HasDatabaseName("ix_expense_shares_split_id_person_id");
+
+                            b1.ToTable("expense_shares", "app");
+
+                            b1.HasOne("CadeAEscalacao.Domain.People.Person", null)
+                                .WithMany()
+                                .HasForeignKey("PersonId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_expense_shares_people_person_id");
+
+                            b1.WithOwner()
+                                .HasForeignKey("SplitId")
+                                .HasConstraintName("fk_expense_shares_expense_splits_split_id");
+                        });
+
+                    b.Navigation("Shares");
+                });
+
+            modelBuilder.Entity("CadeAEscalacao.Domain.Finance.LedgerEntry", b =>
+                {
+                    b.HasOne("CadeAEscalacao.Domain.Clubs.Club", null)
+                        .WithMany()
+                        .HasForeignKey("ClubId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ledger_entries_clubs_club_id");
+
+                    b.HasOne("CadeAEscalacao.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_ledger_entries_people_person_id");
+                });
+
+            modelBuilder.Entity("CadeAEscalacao.Domain.Forum.Topic", b =>
+                {
+                    b.HasOne("CadeAEscalacao.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("AuthorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_topics_people_author_id");
+
+                    b.HasOne("CadeAEscalacao.Domain.Clubs.Club", null)
+                        .WithMany()
+                        .HasForeignKey("ClubId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_topics_clubs_club_id");
+
+                    b.OwnsMany("CadeAEscalacao.Domain.Forum.PollOption", "Options", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<int>("Order")
+                                .HasColumnType("integer")
+                                .HasColumnName("order");
+
+                            b1.Property<string>("Text")
+                                .IsRequired()
+                                .HasMaxLength(256)
+                                .HasColumnType("character varying(256)")
+                                .HasColumnName("text");
+
+                            b1.Property<Guid>("TopicId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("topic_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_topic_options");
+
+                            b1.HasIndex("TopicId")
+                                .HasDatabaseName("ix_topic_options_topic_id");
+
+                            b1.ToTable("topic_options", "app");
+
+                            b1.WithOwner()
+                                .HasForeignKey("TopicId")
+                                .HasConstraintName("fk_topic_options_topics_topic_id");
+                        });
+
+                    b.OwnsMany("CadeAEscalacao.Domain.Forum.PollVote", "Votes", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid>("OptionId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("option_id");
+
+                            b1.Property<Guid>("PersonId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("person_id");
+
+                            b1.Property<Guid>("TopicId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("topic_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_topic_votes");
+
+                            b1.HasIndex("PersonId")
+                                .HasDatabaseName("ix_topic_votes_person_id");
+
+                            b1.HasIndex("TopicId", "PersonId")
+                                .IsUnique()
+                                .HasDatabaseName("ix_topic_votes_topic_id_person_id");
+
+                            b1.ToTable("topic_votes", "app");
+
+                            b1.HasOne("CadeAEscalacao.Domain.People.Person", null)
+                                .WithMany()
+                                .HasForeignKey("PersonId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_topic_votes_people_person_id");
+
+                            b1.WithOwner()
+                                .HasForeignKey("TopicId")
+                                .HasConstraintName("fk_topic_votes_topics_topic_id");
+                        });
+
+                    b.OwnsMany("CadeAEscalacao.Domain.Forum.TopicComment", "Comments", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid>("AuthorId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("author_id");
+
+                            b1.Property<DateTimeOffset>("CreatedAt")
+                                .HasColumnType("timestamp with time zone")
+                                .HasColumnName("created_at");
+
+                            b1.Property<string>("Text")
+                                .IsRequired()
+                                .HasMaxLength(2000)
+                                .HasColumnType("character varying(2000)")
+                                .HasColumnName("text");
+
+                            b1.Property<Guid>("TopicId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("topic_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_topic_comments");
+
+                            b1.HasIndex("AuthorId")
+                                .HasDatabaseName("ix_topic_comments_author_id");
+
+                            b1.HasIndex("TopicId")
+                                .HasDatabaseName("ix_topic_comments_topic_id");
+
+                            b1.ToTable("topic_comments", "app");
+
+                            b1.HasOne("CadeAEscalacao.Domain.People.Person", null)
+                                .WithMany()
+                                .HasForeignKey("AuthorId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_topic_comments_people_author_id");
+
+                            b1.WithOwner()
+                                .HasForeignKey("TopicId")
+                                .HasConstraintName("fk_topic_comments_topics_topic_id");
+                        });
+
+                    b.OwnsMany("CadeAEscalacao.Domain.Forum.TopicLike", "Likes", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid?>("CommentId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("comment_id");
+
+                            b1.Property<Guid>("PersonId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("person_id");
+
+                            b1.Property<Guid>("TopicId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("topic_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_topic_likes");
+
+                            b1.HasIndex("PersonId")
+                                .HasDatabaseName("ix_topic_likes_person_id");
+
+                            b1.HasIndex("TopicId", "PersonId", "CommentId")
+                                .IsUnique()
+                                .HasDatabaseName("ix_topic_likes_topic_id_person_id_comment_id");
+
+                            NpgsqlIndexBuilderExtensions.AreNullsDistinct(b1.HasIndex("TopicId", "PersonId", "CommentId"), false);
+
+                            b1.ToTable("topic_likes", "app");
+
+                            b1.HasOne("CadeAEscalacao.Domain.People.Person", null)
+                                .WithMany()
+                                .HasForeignKey("PersonId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_topic_likes_people_person_id");
+
+                            b1.WithOwner()
+                                .HasForeignKey("TopicId")
+                                .HasConstraintName("fk_topic_likes_topics_topic_id");
+                        });
+
+                    b.Navigation("Comments");
+
+                    b.Navigation("Likes");
+
+                    b.Navigation("Options");
+
+                    b.Navigation("Votes");
                 });
 
             modelBuilder.Entity("CadeAEscalacao.Domain.Friendlies.Friendly", b =>
@@ -1424,6 +2112,10 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                                 .HasColumnType("character varying(40)")
                                 .HasColumnName("kind");
 
+                            b1.Property<DateOnly?>("LeftOn")
+                                .HasColumnType("date")
+                                .HasColumnName("left_on");
+
                             b1.Property<int>("Order")
                                 .HasColumnType("integer")
                                 .HasColumnName("order");
@@ -1463,6 +2155,16 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                     b.Navigation("Entries");
                 });
 
+            modelBuilder.Entity("CadeAEscalacao.Domain.Notifications.PushDevice", b =>
+                {
+                    b.HasOne("CadeAEscalacao.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_push_devices_people_person_id");
+                });
+
             modelBuilder.Entity("CadeAEscalacao.Domain.People.Person", b =>
                 {
                     b.HasOne("CadeAEscalacao.Infrastructure.Persistence.AppUser", null)
@@ -1472,24 +2174,112 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_people_asp_net_users_user_id");
                 });
 
-            modelBuilder.Entity("CadeAEscalacao.Domain.Tournaments.Tournament", b =>
+            modelBuilder.Entity("CadeAEscalacao.Domain.Records.ClubRecord", b =>
                 {
                     b.HasOne("CadeAEscalacao.Domain.Clubs.Club", null)
                         .WithMany()
-                        .HasForeignKey("OrganizerClubId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasForeignKey("ClubId")
+                        .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
-                        .HasConstraintName("fk_tournaments_clubs_organizer_club_id");
+                        .HasConstraintName("fk_club_records_clubs_club_id");
 
-                    b.OwnsMany("CadeAEscalacao.Domain.Tournaments.ClubInvitation", "Invitations", b1 =>
+                    b.OwnsMany("CadeAEscalacao.Domain.Records.RecordMark", "Marks", b1 =>
                         {
                             b1.Property<Guid>("Id")
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
-                            b1.Property<Guid>("ClubId")
+                            b1.Property<Guid?>("ChampionshipId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("championship_id");
+
+                            b1.Property<DateOnly?>("Date")
+                                .HasColumnType("date")
+                                .HasColumnName("date");
+
+                            b1.Property<Guid>("PersonId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("person_id");
+
+                            b1.Property<Guid>("RecordId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("record_id");
+
+                            b1.Property<Guid?>("SeasonId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("season_id");
+
+                            b1.Property<int>("Value")
+                                .HasColumnType("integer")
+                                .HasColumnName("value");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_club_record_marks");
+
+                            b1.HasIndex("PersonId")
+                                .HasDatabaseName("ix_club_record_marks_person_id");
+
+                            b1.HasIndex("RecordId")
+                                .HasDatabaseName("ix_club_record_marks_record_id");
+
+                            b1.ToTable("club_record_marks", "app");
+
+                            b1.HasOne("CadeAEscalacao.Domain.People.Person", null)
+                                .WithMany()
+                                .HasForeignKey("PersonId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_club_record_marks_people_person_id");
+
+                            b1.WithOwner()
+                                .HasForeignKey("RecordId")
+                                .HasConstraintName("fk_club_record_marks_club_records_record_id");
+                        });
+
+                    b.Navigation("Marks");
+                });
+
+            modelBuilder.Entity("CadeAEscalacao.Domain.Tournaments.Tournament", b =>
+                {
+                    b.HasOne("CadeAEscalacao.Domain.Clubs.Club", null)
+                        .WithMany()
+                        .HasForeignKey("ClubId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .HasConstraintName("fk_tournaments_clubs_club_id");
+
+                    b.HasOne("CadeAEscalacao.Domain.People.Person", null)
+                        .WithMany()
+                        .HasForeignKey("CreatorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_tournaments_people_creator_id");
+
+                    b.OwnsMany("CadeAEscalacao.Domain.Tournaments.Entrant", "Entrants", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid?>("ClubId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("club_id");
+
+                            b1.Property<string>("Color")
+                                .HasMaxLength(256)
+                                .HasColumnType("character varying(256)")
+                                .HasColumnName("color");
+
+                            b1.Property<int?>("Group")
+                                .HasColumnType("integer")
+                                .HasColumnName("group_number");
+
+                            b1.Property<string>("Name")
+                                .HasMaxLength(256)
+                                .HasColumnType("character varying(256)")
+                                .HasColumnName("name");
+
+                            b1.Property<Guid?>("PersonId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("person_id");
 
                             b1.Property<string>("Status")
                                 .IsRequired()
@@ -1502,27 +2292,85 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                                 .HasColumnName("tournament_id");
 
                             b1.HasKey("Id")
-                                .HasName("pk_tournament_clubs");
+                                .HasName("pk_tournament_entrants");
 
                             b1.HasIndex("ClubId")
-                                .HasDatabaseName("ix_tournament_clubs_club_id");
+                                .HasDatabaseName("ix_tournament_entrants_club_id");
+
+                            b1.HasIndex("PersonId")
+                                .HasDatabaseName("ix_tournament_entrants_person_id");
 
                             b1.HasIndex("TournamentId", "ClubId")
                                 .IsUnique()
-                                .HasDatabaseName("ix_tournament_clubs_tournament_id_club_id");
+                                .HasDatabaseName("ix_tournament_entrants_tournament_id_club_id");
 
-                            b1.ToTable("tournament_clubs", "app");
+                            b1.HasIndex("TournamentId", "PersonId")
+                                .IsUnique()
+                                .HasDatabaseName("ix_tournament_entrants_tournament_id_person_id");
+
+                            b1.ToTable("tournament_entrants", "app");
 
                             b1.HasOne("CadeAEscalacao.Domain.Clubs.Club", null)
                                 .WithMany()
                                 .HasForeignKey("ClubId")
                                 .OnDelete(DeleteBehavior.Restrict)
-                                .IsRequired()
-                                .HasConstraintName("fk_tournament_clubs_clubs_club_id");
+                                .HasConstraintName("fk_tournament_entrants_clubs_club_id");
+
+                            b1.HasOne("CadeAEscalacao.Domain.People.Person", null)
+                                .WithMany()
+                                .HasForeignKey("PersonId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .HasConstraintName("fk_tournament_entrants_people_person_id");
 
                             b1.WithOwner()
                                 .HasForeignKey("TournamentId")
-                                .HasConstraintName("fk_tournament_clubs_tournaments_tournament_id");
+                                .HasConstraintName("fk_tournament_entrants_tournaments_tournament_id");
+                        });
+
+                    b.OwnsMany("CadeAEscalacao.Domain.Tournaments.EntrantPlayer", "Players", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid>("EntrantId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("entrant_id");
+
+                            b1.Property<string>("Name")
+                                .HasMaxLength(256)
+                                .HasColumnType("character varying(256)")
+                                .HasColumnName("name");
+
+                            b1.Property<Guid?>("PersonId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("person_id");
+
+                            b1.Property<Guid>("TournamentId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("tournament_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_tournament_players");
+
+                            b1.HasIndex("PersonId")
+                                .HasDatabaseName("ix_tournament_players_person_id");
+
+                            b1.HasIndex("TournamentId", "PersonId")
+                                .IsUnique()
+                                .HasDatabaseName("ix_tournament_players_tournament_id_person_id");
+
+                            b1.ToTable("tournament_players", "app");
+
+                            b1.HasOne("CadeAEscalacao.Domain.People.Person", null)
+                                .WithMany()
+                                .HasForeignKey("PersonId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .HasConstraintName("fk_tournament_players_people_person_id");
+
+                            b1.WithOwner()
+                                .HasForeignKey("TournamentId")
+                                .HasConstraintName("fk_tournament_players_tournaments_tournament_id");
                         });
 
                     b.OwnsMany("CadeAEscalacao.Domain.Tournaments.Fixture", "Fixtures", b1 =>
@@ -1530,6 +2378,10 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                             b1.Property<Guid>("Id")
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
+
+                            b1.Property<Guid?>("AwayId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("away_id");
 
                             b1.Property<int?>("AwayPenalties")
                                 .HasColumnType("integer")
@@ -1539,13 +2391,13 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                                 .HasColumnType("integer")
                                 .HasColumnName("away_score");
 
-                            b1.Property<Guid?>("AwayTeamId")
-                                .HasColumnType("uuid")
-                                .HasColumnName("away_team_id");
-
                             b1.Property<int?>("Group")
                                 .HasColumnType("integer")
                                 .HasColumnName("group_number");
+
+                            b1.Property<Guid?>("HomeId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("home_id");
 
                             b1.Property<int?>("HomePenalties")
                                 .HasColumnType("integer")
@@ -1554,10 +2406,6 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                             b1.Property<int?>("HomeScore")
                                 .HasColumnType("integer")
                                 .HasColumnName("home_score");
-
-                            b1.Property<Guid?>("HomeTeamId")
-                                .HasColumnType("uuid")
-                                .HasColumnName("home_team_id");
 
                             b1.Property<bool>("IsKnockout")
                                 .HasColumnType("boolean")
@@ -1592,57 +2440,51 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                                 .HasConstraintName("fk_tournament_fixtures_tournaments_tournament_id");
                         });
 
-                    b.OwnsMany("CadeAEscalacao.Domain.Tournaments.TournamentTeam", "Teams", b1 =>
+                    b.OwnsMany("CadeAEscalacao.Domain.Tournaments.TournamentOrganizer", "Organizers", b1 =>
                         {
                             b1.Property<Guid>("Id")
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
-                            b1.Property<Guid>("ClubId")
+                            b1.Property<Guid>("PersonId")
                                 .HasColumnType("uuid")
-                                .HasColumnName("club_id");
-
-                            b1.Property<int?>("Group")
-                                .HasColumnType("integer")
-                                .HasColumnName("group_number");
-
-                            b1.Property<Guid>("TeamId")
-                                .HasColumnType("uuid")
-                                .HasColumnName("team_id");
+                                .HasColumnName("person_id");
 
                             b1.Property<Guid>("TournamentId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("tournament_id");
 
                             b1.HasKey("Id")
-                                .HasName("pk_tournament_teams");
+                                .HasName("pk_tournament_organizers");
 
-                            b1.HasIndex("TeamId")
-                                .HasDatabaseName("ix_tournament_teams_team_id");
+                            b1.HasIndex("PersonId")
+                                .HasDatabaseName("ix_tournament_organizers_person_id");
 
-                            b1.HasIndex("TournamentId", "TeamId")
+                            b1.HasIndex("TournamentId", "PersonId")
                                 .IsUnique()
-                                .HasDatabaseName("ix_tournament_teams_tournament_id_team_id");
+                                .HasDatabaseName("ix_tournament_organizers_tournament_id_person_id");
 
-                            b1.ToTable("tournament_teams", "app");
+                            b1.ToTable("tournament_organizers", "app");
 
-                            b1.HasOne("CadeAEscalacao.Domain.Clubs.Team", null)
+                            b1.HasOne("CadeAEscalacao.Domain.People.Person", null)
                                 .WithMany()
-                                .HasForeignKey("TeamId")
+                                .HasForeignKey("PersonId")
                                 .OnDelete(DeleteBehavior.Restrict)
                                 .IsRequired()
-                                .HasConstraintName("fk_tournament_teams_teams_team_id");
+                                .HasConstraintName("fk_tournament_organizers_people_person_id");
 
                             b1.WithOwner()
                                 .HasForeignKey("TournamentId")
-                                .HasConstraintName("fk_tournament_teams_tournaments_tournament_id");
+                                .HasConstraintName("fk_tournament_organizers_tournaments_tournament_id");
                         });
+
+                    b.Navigation("Entrants");
 
                     b.Navigation("Fixtures");
 
-                    b.Navigation("Invitations");
+                    b.Navigation("Organizers");
 
-                    b.Navigation("Teams");
+                    b.Navigation("Players");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>

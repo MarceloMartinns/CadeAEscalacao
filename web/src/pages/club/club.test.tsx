@@ -1,6 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
-import type { ClubProfile } from '../../api/types'
+import type { ClubContact, ClubProfile } from '../../api/types'
 import { ana, bia, caio, clubDetails, clubProfile, clubSummary, davi } from '../../test/fixtures'
 import { button, choose, chooseColor, chooseFile, openSite, optionsOf, signIn } from '../../test/render'
 import { Problem, sentImage, serve, writes } from '../../test/server'
@@ -125,6 +125,38 @@ describe('clube', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Clube Aurora' })).toBeInTheDocument()
   })
 
+  it('a diretoria salva o Pix e o contato, e só envia quando mudam', async () => {
+    signIn()
+    let contact: ClubContact = { pixKey: null, contact: null, isContactHidden: false }
+    serve({ 'GET /api/clubs/c1': () => ({ ...clubDetails('President'), contact }), 'PUT /api/clubs/c1': undefined, 'PUT /api/clubs/c1/contact': (body: unknown) => { contact = body as ClubContact } })
+    const user = openSite('/clubes/c1')
+    await user.click(await screen.findByRole('button', { name: 'Editar clube' }))
+    await user.type(await screen.findByRole('textbox', { name: 'Chave Pix' }), 'pix@example.com')
+    await user.type(screen.getByRole('textbox', { name: 'Contato' }), '(51) 90000-0000')
+    await user.click(screen.getByRole('switch', { name: 'Não mostrar o contato aos membros' }))
+    await user.click(button('Salvar'))
+    await waitFor(() => expect(contact).toEqual({ pixKey: 'pix@example.com', contact: '(51) 90000-0000', isContactHidden: true }))
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await user.click(button('Editar clube'))
+    await user.click(await screen.findByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    expect(writes().map(({ url }) => url)).toEqual(['/api/clubs/c1', '/api/clubs/c1/contact', '/api/clubs/c1'])
+  })
+
+  it('no topo, as informações mostram o Pix, o contato e só a diretoria', async () => {
+    signIn('Member')
+    serve({ 'GET /api/clubs/c1': { ...clubDetails('Member'), contact: { pixKey: 'pix@example.com', contact: null, isContactHidden: false }, members: [{ person: bia, role: 'President' }, { person: caio, role: 'VicePresident' }, { person: ana, role: 'Member' }] } })
+    const user = openSite('/clubes/c1')
+    await user.click(await screen.findByRole('button', { name: 'Informações do clube' }))
+    const drawer = within(await screen.findByRole('dialog', { name: 'Informações do clube' }))
+    expect(drawer.getByText('Nenhum contato informado.')).toBeInTheDocument()
+    expect(within(drawer.getByRole('list', { name: 'Diretoria' })).getAllByRole('listitem').map((item) => item.textContent)).toEqual([expect.stringMatching(/Bia.*Presidente/), expect.stringMatching(/Caio.*Vice/)])
+    await user.click(drawer.getByRole('button', { name: 'Copiar Pix' }))
+    expect(await navigator.clipboard.readText()).toBe('pix@example.com')
+    expect(await screen.findByText('Pix copiado.')).toBeInTheDocument()
+  })
+
   it('tirar a segunda cor faz a terceira tomar o lugar dela', async () => {
     signIn()
     let profile = clubProfile({ colors: ['#B91C1C', '#FACC15', '#111111'] })
@@ -203,7 +235,7 @@ describe('abas do clube', () => {
     signIn()
     openSite('/clubes/c1?aba=equipes')
     await screen.findByText('Nenhum campeonato individual')
-    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Campeonatos', 'Membros', 'Amistosos', 'Habilidades'])
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Campeonatos', 'Membros', 'Amistosos', 'Habilidades', 'Resenha', 'Bets', 'Recordes', 'Pagamentos'])
   })
 })
 

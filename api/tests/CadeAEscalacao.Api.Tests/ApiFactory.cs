@@ -1,10 +1,13 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Common;
+using CadeAEscalacao.Application.Notifications;
 using CadeAEscalacao.Application.People;
 using CadeAEscalacao.Domain.Common;
+using CadeAEscalacao.Domain.Notifications;
 using CadeAEscalacao.Domain.People;
 using CadeAEscalacao.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Hosting;
@@ -29,6 +32,9 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
     /// <summary>Imagens guardadas em memória, no lugar do Supabase Storage.</summary>
     public FakeImageStorage Images { get; } = new();
 
+    /// <summary>Avisos registrados em memória: nada sai para os serviços de push.</summary>
+    public FakePushSender Push { get; } = new();
+
     /// <summary>Cria uma conta com cadastro completo e devolve um cliente já logado.</summary>
     public async Task<ApiClient> SignUpAsync(string nickname)
     {
@@ -51,6 +57,12 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<IImageStorage>();
             services.AddSingleton<IImageStorage>(Images);
+
+            services.RemoveAll<IPushSender>();
+            services.AddSingleton<IPushSender>(Push);
+            // Entrega na hora, para o teste ver os avisos assim que a requisição termina.
+            services.RemoveAll<INotificationQueue>();
+            services.AddSingleton<INotificationQueue, ImmediateNotificationQueue>();
 
             using var scope = services.BuildServiceProvider().CreateScope();
             scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
@@ -80,6 +92,36 @@ public sealed class FakeImageStorage : IImageStorage
     {
         Files.Remove(path);
         return Task.CompletedTask;
+    }
+}
+
+public sealed class FakePushSender : IPushSender
+{
+    private readonly ConcurrentQueue<(string Endpoint, string Title, string Body, string Url)> _sent = new();
+
+    /// <summary>Aparelhos que o serviço de push diz não existirem mais.</summary>
+    public ConcurrentDictionary<string, bool> Gone { get; } = new();
+
+    public string? PublicKey => "chave-publica-de-teste";
+
+    public IReadOnlyList<(string Endpoint, string Title, string Body, string Url)> Sent => [.. _sent];
+
+    public Task<PushResult> SendAsync(PushDevice device, string payload, CancellationToken ct)
+    {
+        var json = JsonDocument.Parse(payload).RootElement;
+        _sent.Enqueue((device.Endpoint, json.GetProperty("title").GetString()!, json.GetProperty("body").GetString()!, json.GetProperty("url").GetString()!));
+        return Task.FromResult(Gone.ContainsKey(device.Endpoint) ? PushResult.Gone : PushResult.Sent);
+    }
+
+    public void Clear() => _sent.Clear();
+}
+
+internal sealed class ImmediateNotificationQueue(IServiceScopeFactory scopes) : INotificationQueue
+{
+    public void Enqueue(Notification notification)
+    {
+        using var scope = scopes.CreateScope();
+        scope.ServiceProvider.GetRequiredService<NotificationDelivery>().DeliverAsync(notification, CancellationToken.None).GetAwaiter().GetResult();
     }
 }
 

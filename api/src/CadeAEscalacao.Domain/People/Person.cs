@@ -1,4 +1,5 @@
 using CadeAEscalacao.Domain.Common;
+using CadeAEscalacao.Domain.Notifications;
 
 namespace CadeAEscalacao.Domain.People;
 
@@ -61,6 +62,20 @@ public sealed class Person : AggregateRoot
 
     /// <summary>Onde está a foto no armazenamento. Sem foto, é nulo.</summary>
     public string? PhotoPath { get; private set; }
+
+    /// <summary>Avisos que a pessoa desligou. Começa com todos ligados.</summary>
+    public List<NotificationKind> MutedNotifications { get; private set; } = [];
+
+    public bool Wants(NotificationKind kind) => !MutedNotifications.Contains(kind);
+
+    public void SetNotification(NotificationKind kind, bool enabled)
+    {
+        MutedNotifications.Remove(kind);
+        if (!enabled)
+        {
+            MutedNotifications = [.. MutedNotifications, kind];
+        }
+    }
 
     public bool HasAccount => UserId is not null;
 

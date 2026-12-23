@@ -12,7 +12,7 @@ public enum TournamentFormat
 
 public enum TournamentStatus
 {
-    /// <summary>Recebendo clubes e equipes.</summary>
+    /// <summary>Recebendo inscrições.</summary>
     Registration,
 
     /// <summary>Pontos corridos ou fase de grupos.</summary>
@@ -21,15 +21,32 @@ public enum TournamentStatus
     Finished,
 }
 
-public enum InvitationStatus
+/// <summary>Quem disputa os jogos.</summary>
+public enum TournamentKind
 {
-    Pending,
+    /// <summary>Equipes fixas, com jogadores.</summary>
+    Teams,
+
+    /// <summary>Um contra um: cada pessoa joga por si.</summary>
+    Individual,
+
+    /// <summary>Clubes inteiros, inscritos pelas diretorias.</summary>
+    Clubs,
+}
+
+public enum EntrantStatus
+{
+    /// <summary>Pediu para entrar e espera um organizador.</summary>
+    Requested,
+
+    /// <summary>Foi convidado e ainda não respondeu.</summary>
+    Invited,
     Accepted,
-    Declined,
 }
 
 /// <param name="DoubleRound">Turno e returno (pontos corridos e grupos).</param>
 /// <param name="QualifiersPerGroup">Quantos de cada grupo vão para o mata-mata.</param>
+/// <param name="AllowsDraw">Só vale para outros esportes; nas modalidades do sistema, a regra é a delas.</param>
 public sealed record TournamentSettings(
     string Name,
     TournamentFormat Format,
@@ -38,54 +55,80 @@ public sealed record TournamentSettings(
     DateOnly EndsOn,
     bool DoubleRound = false,
     int GroupCount = 2,
-    int QualifiersPerGroup = 2);
+    int QualifiersPerGroup = 2,
+    string? Description = null,
+    bool IsPublic = false,
+    bool AllowsDraw = true);
+
+/// <summary>Dados que o responsável ou o organizador informa sobre uma equipe.</summary>
+/// <param name="PersonIds">Jogadores com registro no sistema.</param>
+/// <param name="GuestNames">Jogadores só pelo nome.</param>
+public sealed record TeamSheet(string Name, string Color, IReadOnlyCollection<Guid> PersonIds, IReadOnlyCollection<string> GuestNames);
 
 /// <summary>Placar da disputa de pênaltis.</summary>
 public sealed record PenaltyScore(int Home, int Away);
 
-/// <summary>Clube convidado pelo organizador.</summary>
-public sealed class ClubInvitation
+public sealed class TournamentOrganizer
 {
-    internal ClubInvitation(Guid clubId, InvitationStatus status)
-    {
-        ClubId = clubId;
-        Status = status;
-    }
+    internal TournamentOrganizer(Guid personId) => PersonId = personId;
 
     public Guid Id { get; private init; } = Guid.CreateVersion7();
 
-    public Guid ClubId { get; private init; }
-
-    public InvitationStatus Status { get; internal set; }
+    public Guid PersonId { get; private init; }
 }
 
-public sealed class TournamentTeam
+/// <summary>Quem está inscrito, foi convidado ou pediu para entrar: uma pessoa, uma equipe ou um clube.</summary>
+public sealed class Entrant
 {
-    internal TournamentTeam(Guid teamId, Guid clubId)
-    {
-        TeamId = teamId;
-        ClubId = clubId;
-    }
+    internal Entrant(EntrantStatus status) => Status = status;
 
     public Guid Id { get; private init; } = Guid.CreateVersion7();
 
-    public Guid TeamId { get; private init; }
+    public EntrantStatus Status { get; internal set; }
 
-    public Guid ClubId { get; private init; }
+    /// <summary>O competidor ou, por equipes, o responsável pela equipe. Nulo para clube e para quem o organizador colocou só pelo nome.</summary>
+    public Guid? PersonId { get; internal init; }
+
+    public Guid? ClubId { get; internal init; }
+
+    /// <summary>Nome da equipe ou do competidor sem conta. Nos outros casos, vale o nome da pessoa ou do clube.</summary>
+    public string? Name { get; internal set; }
+
+    /// <summary>Cor da camisa da equipe em hexadecimal (#RRGGBB).</summary>
+    public string? Color { get; internal set; }
 
     /// <summary>Número do grupo, a partir de 1. Nulo fora da fase de grupos.</summary>
     public int? Group { get; internal set; }
 }
 
+/// <summary>Jogador de uma equipe: alguém do sistema ou só um nome.</summary>
+public sealed class EntrantPlayer
+{
+    internal EntrantPlayer(Guid entrantId, Guid? personId, string? name)
+    {
+        EntrantId = entrantId;
+        PersonId = personId;
+        Name = name;
+    }
+
+    public Guid Id { get; private init; } = Guid.CreateVersion7();
+
+    public Guid EntrantId { get; private init; }
+
+    public Guid? PersonId { get; internal set; }
+
+    public string? Name { get; private init; }
+}
+
 public sealed class Fixture
 {
-    internal Fixture(bool isKnockout, int round, int slot, Guid? homeTeamId, Guid? awayTeamId, int? group = null)
+    internal Fixture(bool isKnockout, int round, int slot, Guid? homeId, Guid? awayId, int? group = null)
     {
         IsKnockout = isKnockout;
         Round = round;
         Slot = slot;
-        HomeTeamId = homeTeamId;
-        AwayTeamId = awayTeamId;
+        HomeId = homeId;
+        AwayId = awayId;
         Group = group;
     }
 
@@ -100,10 +143,10 @@ public sealed class Fixture
 
     public int? Group { get; private init; }
 
-    /// <summary>Nulo enquanto a fase anterior não define a equipe.</summary>
-    public Guid? HomeTeamId { get; internal set; }
+    /// <summary>Nulo enquanto a fase anterior não define quem joga.</summary>
+    public Guid? HomeId { get; internal set; }
 
-    public Guid? AwayTeamId { get; internal set; }
+    public Guid? AwayId { get; internal set; }
 
     public DateTimeOffset? PlaysAt { get; internal set; }
 
@@ -129,8 +172,8 @@ public sealed class Fixture
 
             return difference switch
             {
-                > 0 => HomeTeamId,
-                < 0 => AwayTeamId,
+                > 0 => HomeId,
+                < 0 => AwayId,
                 _ => null,
             };
         }

@@ -1,11 +1,10 @@
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
-import { Alert, Button, Chip, NumberField, Select, Table, TextField, Typography } from '@tessera-ts/assets'
-import { EmptyState } from '@tessera-ts/templates'
+import { Alert, Button, NumberField, Table, TextField, Typography } from '@tessera-ts/assets'
 import { useState } from 'react'
-import { useParams } from 'react-router'
+import { useNavigate, useParams } from 'react-router'
 import { api, useAction, useGet } from '../../api/client'
-import type { ClubSummary, Fixture, Team, TournamentDetails } from '../../api/types'
+import type { Fixture, TournamentDetails } from '../../api/types'
 import { Async } from '../../components/Async'
 import { FormDrawer } from '../../components/SideDrawer'
 import { Page, PageTabs } from '../../components/Page'
@@ -13,8 +12,9 @@ import { HeroChip } from '../../components/PageHero'
 import { PeriodFields, toPeriod, type PeriodDraft } from '../../components/PeriodFields'
 import { Columns, Row, Rows, Section, Toolbar } from '../../components/Section'
 import { formatDate, formatDateTime, formatSigned, parseDate } from '../../lib/format'
-import { formatLabel, invitationLabel, modalityLabel, scoreUnit, tournamentStatusLabel } from '../../lib/labels'
-import { TeamColor } from '../../components/TeamColor'
+import { competitorLabel, countOf, formatLabel, scoreUnit, sportName, tournamentKindLabel, tournamentStatusLabel } from '../../lib/labels'
+import { EntrantMark } from './EntrantMark'
+import { MyEntry, Participants } from './Participants'
 import { TournamentForm } from './TournamentForm'
 
 interface Props { tournament: TournamentDetails }
@@ -25,14 +25,24 @@ export function TournamentPage() {
   const { id } = useParams()
   const query = useGet<TournamentDetails>(`/api/tournaments/${id}`)
   const data = query.data
+  const name = data?.settings.name ?? 'Campeonato'
   return (
     <Page
-      clubId={data?.organizerClubId}
-      title={data?.settings.name ?? 'Campeonato'}
+      clubId={data && (data.club?.id ?? null)}
+      title={name}
       icon="trophy"
-      subtitle={data && `${modalityLabel[data.settings.modality]} · ${formatLabel[data.settings.format]} · ${formatDate(data.settings.startsOn)} a ${formatDate(data.settings.endsOn)}`}
-      badges={data && <HeroChip label={tournamentStatusLabel[data.status]} />}
-      breadcrumbs={[{ label: 'Clubes', href: '/clubes' }, { label: data?.settings.name ?? 'Campeonato' }]}
+      subtitle={data && [
+        sportName(data.settings), tournamentKindLabel[data.settings.kind], formatLabel[data.settings.format], `${formatDate(data.settings.startsOn)} a ${formatDate(data.settings.endsOn)}`,
+      ].join(' · ')}
+      badges={data && (
+        <>
+          <HeroChip label={tournamentStatusLabel[data.status]} />
+          {!data.club && <HeroChip label={data.settings.isPublic ? 'Público' : 'Privado'} />}
+        </>
+      )}
+      breadcrumbs={data?.club
+        ? [{ label: 'Clubes', href: '/clubes' }, { label: data.club.name, href: `/clubes/${data.club.id}?aba=campeonatos` }, { label: name }]
+        : [{ label: 'Campeonatos', href: '/torneios' }, { label: name }]}
     >
       <Async query={query}>{(tournament) => <Content tournament={tournament} />}</Async>
     </Page>
@@ -40,12 +50,14 @@ export function TournamentPage() {
 }
 
 function Content({ tournament }: Props) {
+  const navigate = useNavigate()
   const { run, pending } = useAction()
-  const [dialog, setDialog] = useState<'edit' | 'dates' | 'start' | null>(null)
-  const { settings, status, isOrganizer } = tournament
+  const [dialog, setDialog] = useState<'edit' | 'dates' | 'start' | 'delete' | null>(null)
+  const { settings, status, isOrganizer, club } = tournament
   const url = `/api/tournaments/${tournament.id}`
-  const champion = tournament.teams.find((t) => t.id === tournament.championTeamId)
-  const pendingInvitations = tournament.clubs.filter((c) => c.status === 'Pending' && c.isMyBoard)
+  const champion = tournament.entrants.find((e) => e.id === tournament.championId)
+  const accepted = tournament.entrants.filter((e) => e.status === 'Accepted').length
+  const unanswered = tournament.entrants.length - accepted
   const groupsFinished = settings.format === 'GroupsAndKnockout' && status === 'Rounds' && tournament.fixtures.every((f) => f.homeScore !== null)
   const close = () => setDialog(null)
 
@@ -58,34 +70,36 @@ function Content({ tournament }: Props) {
       {isOrganizer && <Toolbar>
         {status === 'Registration' && (
           <>
-            <Button disabled={tournament.teams.length < 2} onClick={() => setDialog('start')}>Sortear e começar</Button>
+            <Button disabled={accepted < 2} onClick={() => setDialog('start')}>Sortear e começar</Button>
             <Button variant="outlined" onClick={() => setDialog('edit')}>Editar</Button>
           </>
         )}
         {status !== 'Registration' && <Button variant="outlined" onClick={() => setDialog('dates')}>Editar datas</Button>}
         {groupsFinished && <Button disabled={pending} onClick={() => void run(() => api.post(`${url}/knockout`), 'Mata-mata montado.')}>Montar o mata-mata</Button>}
+        {tournament.canDelete && <Button variant="text" textColor="error.main" onClick={() => setDialog('delete')}>Excluir</Button>}
       </Toolbar>}
-      {(champion || pendingInvitations.length > 0) && <Stack spacing={1} sx={{ mb: 2.5 }}>
-        {champion && <Alert severity="success" title="Campeão">{champion.name}</Alert>}
-        {pendingInvitations.map((club) => (
-          <Alert key={club.clubId} severity="info" title={`${club.name} foi convidado`} action={(
-            <Stack direction="row" spacing={1}>
-              <Button size="small" disabled={pending} onClick={() => void run(() => api.post(`${url}/clubs/${club.clubId}/answer`, { accept: true }), 'Convite aceito. Inscreva suas equipes.')}>Aceitar</Button>
-              <Button size="small" variant="outlined" disabled={pending} onClick={() => void run(() => api.post(`${url}/clubs/${club.clubId}/answer`, { accept: false }), 'Convite recusado.')}>Recusar</Button>
-            </Stack>
-          )}>
-            Aceite para inscrever equipes neste campeonato.
-          </Alert>
-        ))}
-      </Stack>}
+      {champion && <Box sx={{ mb: 2.5 }}><Alert severity="success" title="Campeão">{champion.name}</Alert></Box>}
+      {status === 'Registration' && !club && <MyEntry tournament={tournament} />}
       {status === 'Registration' ? participants.content : (
         <PageTabs label="Seções do campeonato" tabs={[games, ...(tournament.standings.length > 0 ? [standings] : []), participants]} />
       )}
-      {dialog === 'edit' && <TournamentForm title="Editar campeonato" submitLabel="Salvar" initial={settings} pending={pending} onClose={close} onSubmit={(body) => void run(() => api.put(url, body), 'Campeonato salvo.').then((ok) => ok && close())} />}
+      {dialog === 'edit' && <TournamentForm title="Editar campeonato" submitLabel="Salvar" initial={settings} isInternal={club !== null} pending={pending} onClose={close} onSubmit={(body) => void run(() => api.put(url, body), 'Campeonato salvo.').then((ok) => ok && close())} />}
       {dialog === 'dates' && <DatesForm tournament={tournament} onClose={close} />}
       {dialog === 'start' && (
         <FormDrawer title="Sortear e começar" submitLabel="Sortear e começar" pending={pending} onClose={close} onSubmit={() => void run(() => api.post(`${url}/start`), 'Jogos sorteados.').then((ok) => ok && close())}>
-          <Typography>As inscrições se encerram com {tournament.teams.length} equipes, e o sistema sorteia os confrontos. Não dá para desfazer.</Typography>
+          <Typography>As inscrições se encerram com {countOf(accepted, competitorLabel[settings.kind])}, e o sistema sorteia os confrontos. Não dá para desfazer.</Typography>
+          {unanswered > 0 && <Alert severity="warning">{unanswered === 1 ? 'Há 1 pedido ou convite sem resposta, que fica de fora.' : `Há ${unanswered} pedidos ou convites sem resposta, que ficam de fora.`}</Alert>}
+        </FormDrawer>
+      )}
+      {dialog === 'delete' && (
+        <FormDrawer
+          title="Excluir campeonato" submitLabel="Excluir" danger pending={pending} onClose={close}
+          onSubmit={() => void run(async () => {
+            await api.delete(url)
+            navigate(club ? `/clubes/${club.id}?aba=campeonatos` : '/torneios')
+          }, 'Campeonato excluído.')}
+        >
+          <Typography>O campeonato "{settings.name}" vai sumir com os participantes, os jogos e os placares. Não dá para desfazer.</Typography>
         </FormDrawer>
       )}
     </>
@@ -103,88 +117,23 @@ function DatesForm({ tournament, onClose }: Props & { onClose: () => void }) {
   )
 }
 
-function Participants({ tournament }: Props) {
-  const { run, pending } = useAction()
-  const [inviting, setInviting] = useState(false)
-  const [search, setSearch] = useState('')
-  const [clubId, setClubId] = useState<string | null>(null)
-  const found = useGet<ClubSummary[]>(inviting && search.trim().length >= 2 ? `/api/clubs/search?text=${encodeURIComponent(search.trim())}` : null).data ?? []
-  const isOpen = tournament.status === 'Registration'
-  const url = `/api/tournaments/${tournament.id}`
-  return (
-    <>
-      <Columns>
-      <Section title="Clubes" icon="groups" actions={isOpen && tournament.isOrganizer && <Button variant="outlined" onClick={() => setInviting(true)}>Convidar clube</Button>}>
-        <Rows label="Clubes">
-          {tournament.clubs.map((club) => (
-            <Row key={club.clubId} person={club} end={isOpen && club.status === 'Accepted' && club.isMyBoard && <RegisterTeam tournament={tournament} clubId={club.clubId} />}>
-              <Typography fontWeight={600}>{club.name}</Typography>
-              <Chip label={club.clubId === tournament.organizerClubId ? 'Organizador' : invitationLabel[club.status]} color={club.status === 'Accepted' ? 'success' : 'neutral'} />
-            </Row>
-          ))}
-        </Rows>
-      </Section>
-      <Section icon="groups" title={`Equipes (${tournament.teams.length})`}>
-        {tournament.teams.length === 0 ? <EmptyState icon="person" message="Nenhuma equipe inscrita." /> : (
-          <Rows label="Equipes">
-            {tournament.teams.map((team) => {
-              const canRemove = isOpen && (tournament.isOrganizer || tournament.clubs.some((c) => c.clubId === team.clubId && c.isMyBoard))
-              return (
-                <Row key={team.id} end={canRemove && <Button size="small" variant="text" textColor="error.main" disabled={pending} aria-label={`Retirar ${team.name}`} onClick={() => void run(() => api.delete(`${url}/teams/${team.id}`), 'Equipe retirada.')}>Retirar</Button>}>
-                  <TeamColor color={team.color} />
-                  <Typography fontWeight={600}>{team.name}</Typography>
-                  <Typography fontSize={14} textColor="text.secondary">{team.clubName}</Typography>
-                </Row>
-              )
-            })}
-          </Rows>
-        )}
-      </Section>
-      </Columns>
-      {inviting && (
-        <FormDrawer title="Convidar clube" submitLabel="Convidar" pending={pending} disabled={!clubId} onClose={() => setInviting(false)} onSubmit={() => void run(() => api.post(`${url}/clubs`, { clubId }), 'Convite enviado.').then((ok) => ok && setInviting(false))}>
-          <TextField label="Procurar clube" autoFocus value={search} onChange={setSearch} helperText="Digite pelo menos 2 letras." />
-          <Select label="Clube" value={clubId} onChange={setClubId} noOptionsText="Nenhum clube encontrado" options={found.filter((c) => !tournament.clubs.some((x) => x.clubId === c.id && x.status !== 'Declined')).map((c) => ({ value: c.id, label: c.profile.name }))} />
-        </FormDrawer>
-      )}
-    </>
-  )
-}
-
-function RegisterTeam({ tournament, clubId }: Props & { clubId: string }) {
-  const { run, pending } = useAction()
-  const [open, setOpen] = useState(false)
-  const [teamId, setTeamId] = useState<string | null>(null)
-  const teams = (useGet<Team[]>(`/api/clubs/${clubId}/teams`).data ?? []).filter((t) => t.modality === tournament.settings.modality && !tournament.teams.some((x) => x.id === t.id))
-  return (
-    <>
-      <Button size="small" onClick={() => { setTeamId(null); setOpen(true) }}>Inscrever equipe</Button>
-      {open && (
-        <FormDrawer title="Inscrever equipe" submitLabel="Inscrever" pending={pending} disabled={!teamId} onClose={() => setOpen(false)} onSubmit={() => void run(() => api.post(`/api/tournaments/${tournament.id}/teams`, { teamId }), 'Equipe inscrita.').then((ok) => ok && setOpen(false))}>
-          <Select label="Equipe" value={teamId} onChange={setTeamId} options={teams.map((t) => ({ value: t.id, label: t.name }))} noOptionsText={`Nenhuma equipe de ${modalityLabel[tournament.settings.modality]} para inscrever`} />
-        </FormDrawer>
-      )}
-    </>
-  )
-}
-
 function Standings({ tournament }: Props) {
-  const teams = new Map(tournament.teams.map((t) => [t.id, t]))
+  const entrants = new Map(tournament.entrants.map((e) => [e.id, e]))
   const number = (id: 'points' | 'games' | 'wins' | 'draws' | 'losses' | 'scoreFor' | 'scoreAgainst', header: string) => ({ id, header, field: id, align: 'right' as const })
   return <Columns>{tournament.standings.map(({ group, lines }) => (
     <Section key={group ?? 0} icon="trophy" title={group ? groupName(group) : 'Classificação'} description={group ? `${tournament.settings.qualifiersPerGroup} se classificam.` : undefined}>
       <Table
         aria-label={group ? `Classificação do ${groupName(group)}` : 'Classificação'}
         rows={lines}
-        getRowId={(line) => line.teamId}
+        getRowId={(line) => line.entrantId}
         rowColor={(line) => (group && line.place <= tournament.settings.qualifiersPerGroup ? 'success' : undefined)}
         columns={[
           { id: 'place', header: '#', field: 'place', align: 'right' },
-          { id: 'team', header: 'Equipe', rowHeader: true, minWidth: 140, render: (line) => <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><TeamColor color={teams.get(line.teamId)!.color} /><span>{teams.get(line.teamId)!.name}</span></Stack> },
+          { id: 'entrant', header: { Teams: 'Equipe', Individual: 'Competidor', Clubs: 'Clube' }[tournament.settings.kind], rowHeader: true, minWidth: 140, render: (line) => <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><EntrantMark entrant={entrants.get(line.entrantId)!} /><span>{entrants.get(line.entrantId)!.name}</span></Stack> },
           { ...number('points', 'P'), cellStyle: { fontWeight: 700 } },
           number('games', 'J'),
           number('wins', 'V'),
-          ...(tournament.allowsDraw ? [number('draws', 'E')] : []),
+          ...(tournament.settings.allowsDraw ? [number('draws', 'E')] : []),
           number('losses', 'D'),
           number('scoreFor', 'Pró'),
           number('scoreAgainst', 'Contra'),
@@ -208,8 +157,11 @@ function Fixtures({ tournament }: Props) {
   const [homePenalties, setHomePenalties] = useState<number | null>(null)
   const [awayPenalties, setAwayPenalties] = useState<number | null>(null)
   const [playsAt, setPlaysAt] = useState('')
-  const teams = new Map(tournament.teams.map((t) => [t.id, t]))
-  const unit = scoreUnit[tournament.settings.modality]
+  const entrants = new Map(tournament.entrants.map((e) => [e.id, e]))
+  const { modality } = tournament.settings
+  const unit = modality && scoreUnit[modality]
+  // Só o futebol desempata nos pênaltis.
+  const tieBreak = modality ? 'pênaltis' : 'desempate'
   const knockoutRounds = Math.max(0, ...tournament.fixtures.filter((f) => f.isKnockout).map((f) => f.round))
   const hasKnockout = knockoutRounds > 0
   const rounds = Map.groupBy(tournament.fixtures, (f) => `${f.isKnockout ? 1 : 0}-${String(f.round).padStart(3, '0')}`)
@@ -231,11 +183,11 @@ function Fixtures({ tournament }: Props) {
   const form = { pending, onClose: () => setEditing(null) }
 
   const side = (id: string | null, fixture: Fixture) => {
-    const team = id ? teams.get(id) : undefined
+    const entrant = id ? entrants.get(id) : undefined
     return (
       <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
-        {team && <TeamColor color={team.color} />}
-        <Typography fontWeight={fixture.winnerId === id && id ? 700 : 500} textColor={team ? undefined : 'text.secondary'}>{team?.name ?? 'A definir'}</Typography>
+        {entrant && <EntrantMark entrant={entrant} />}
+        <Typography fontWeight={fixture.winnerId === id && id ? 700 : 500} textColor={entrant ? undefined : 'text.secondary'}>{entrant?.name ?? 'A definir'}</Typography>
       </Stack>
     )
   }
@@ -246,7 +198,7 @@ function Fixtures({ tournament }: Props) {
         <Section key={key} icon="calendar" title={fixtures[0].isKnockout ? knockoutRoundName(fixtures[0].round, knockoutRounds) : `Rodada ${fixtures[0].round}`}>
           <Rows label="Jogos">
             {fixtures.map((fixture) => {
-              const isDefined = fixture.homeTeamId !== null && fixture.awayTeamId !== null
+              const isDefined = fixture.homeId !== null && fixture.awayId !== null
               const canEdit = tournament.isOrganizer && isDefined && (fixture.isKnockout || !hasKnockout)
               return (
                 <Row key={fixture.id} end={tournament.isOrganizer && (
@@ -255,10 +207,10 @@ function Fixtures({ tournament }: Props) {
                     {fixture.homeScore === null && <Button size="small" variant="text" onClick={() => edit(fixture, 'schedule')}>{fixture.playsAt ? 'Mudar data' : 'Marcar data'}</Button>}
                   </>
                 )}>
-                  {side(fixture.homeTeamId, fixture)}
+                  {side(fixture.homeId, fixture)}
                   <Typography fontWeight={700}>{fixture.homeScore === null ? 'x' : `${fixture.homeScore} x ${fixture.awayScore}`}</Typography>
-                  {side(fixture.awayTeamId, fixture)}
-                  {fixture.homePenalties !== null && <Typography fontSize={14} textColor="text.secondary">({fixture.homePenalties} x {fixture.awayPenalties} nos pênaltis)</Typography>}
+                  {side(fixture.awayId, fixture)}
+                  {fixture.homePenalties !== null && <Typography fontSize={14} textColor="text.secondary">({fixture.homePenalties} x {fixture.awayPenalties} {modality ? 'nos pênaltis' : 'no desempate'})</Typography>}
                   <Typography fontSize={14} textColor="text.secondary">{[fixture.group && groupName(fixture.group), fixture.playsAt && formatDateTime(fixture.playsAt)].filter(Boolean).join(' · ')}</Typography>
                 </Row>
               )
@@ -269,12 +221,12 @@ function Fixtures({ tournament }: Props) {
       {editing?.kind === 'result' && (
         <FormDrawer
           {...form} title="Placar" submitLabel="Salvar placar"
-          disabled={home === null || away === null || (home === away && !tournament.allowsDraw) || (needsPenalties && (homePenalties === null || awayPenalties === null || homePenalties === awayPenalties))}
+          disabled={home === null || away === null || (home === away && !tournament.settings.allowsDraw) || (needsPenalties && (homePenalties === null || awayPenalties === null || homePenalties === awayPenalties))}
           onSubmit={() => submit(() => api.put(`${url}/result`, { homeScore: home, awayScore: away, penalties: needsPenalties ? { home: homePenalties, away: awayPenalties } : null }), 'Placar salvo.')}
         >
-          <ScorePair unit={unit} names={[teams.get(editing.fixture.homeTeamId!)!.name, teams.get(editing.fixture.awayTeamId!)!.name]} values={[home, away]} onChange={[setHome, setAway]} />
-          {!tournament.allowsDraw && <Typography fontSize={14} textColor="text.secondary">Esta modalidade não tem empate.</Typography>}
-          {needsPenalties && <ScorePair unit="pênaltis" names={[teams.get(editing.fixture.homeTeamId!)!.name, teams.get(editing.fixture.awayTeamId!)!.name]} values={[homePenalties, awayPenalties]} onChange={[setHomePenalties, setAwayPenalties]} />}
+          <ScorePair unit={unit} names={[entrants.get(editing.fixture.homeId!)!.name, entrants.get(editing.fixture.awayId!)!.name]} values={[home, away]} onChange={[setHome, setAway]} />
+          {!tournament.settings.allowsDraw && <Typography fontSize={14} textColor="text.secondary">Este campeonato não tem empate.</Typography>}
+          {needsPenalties && <ScorePair unit={tieBreak} names={[entrants.get(editing.fixture.homeId!)!.name, entrants.get(editing.fixture.awayId!)!.name]} values={[homePenalties, awayPenalties]} onChange={[setHomePenalties, setAwayPenalties]} />}
         </FormDrawer>
       )}
       {editing?.kind === 'schedule' && (
@@ -286,10 +238,10 @@ function Fixtures({ tournament }: Props) {
   )
 }
 
-function ScorePair({ unit, names, values, onChange }: { unit: string; names: [string, string]; values: [number | null, number | null]; onChange: [(v: number | null) => void, (v: number | null) => void] }) {
+function ScorePair({ unit, names, values, onChange }: { unit: string | null; names: [string, string]; values: [number | null, number | null]; onChange: [(v: number | null) => void, (v: number | null) => void] }) {
   return (
     <Box sx={{ display: 'grid', gap: 2, gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' } }}>
-      {names.map((name, i) => <NumberField key={i} label={`${name} (${unit})`} min={0} max={300} value={values[i]} onChange={onChange[i]} />)}
+      {names.map((name, i) => <NumberField key={i} label={unit ? `${name} (${unit})` : name} min={0} max={300} value={values[i]} onChange={onChange[i]} />)}
     </Box>
   )
 }

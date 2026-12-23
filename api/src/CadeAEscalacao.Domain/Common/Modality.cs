@@ -68,10 +68,12 @@ public sealed record ModalityRules(
     public void EnsurePositions(IEnumerable<Position> positions) =>
         Guard.Ensure(positions.All(Positions.Contains), "Há posição que não existe nesta modalidade.");
 
-    public void EnsureScore(int scoreA, int scoreB)
+    public void EnsureScore(int scoreA, int scoreB) => EnsureScore(scoreA, scoreB, AllowsDraw);
+
+    public static void EnsureScore(int scoreA, int scoreB, bool allowsDraw)
     {
         Guard.InRange(scoreA, 0, 300, "Placar");
         Guard.InRange(scoreB, 0, 300, "Placar");
-        Guard.Ensure(AllowsDraw || scoreA != scoreB, "Esta modalidade não tem empate.");
+        Guard.Ensure(allowsDraw || scoreA != scoreB, "Esta modalidade não tem empate.");
     }
 }

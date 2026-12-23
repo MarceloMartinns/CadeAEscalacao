@@ -1,6 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { GameDayDetails, Person, PersonSkills, SeasonProfiles } from '../../api/types'
 import { ana, bia, caio, championship, clubDetails, davi, enzo, fabi, gameDay, gameEntry, gameSummary, playerProfile } from '../../test/fixtures'
 import { button, choose, openSite, optionsOf, signIn } from '../../test/render'
@@ -36,6 +36,29 @@ const pickSide = (user: UserEvent, name: string, side: 'A' | 'B') =>
 
 /** Ana e Bia (professora e dupla) mais quatro para dividir. */
 const six = [ana, bia, caio, davi, enzo, fabi].map((who) => gameEntry(who))
+
+describe('enviar no WhatsApp', () => {
+  it('qualquer membro confere e muda o texto, e o WhatsApp abre com ele', async () => {
+    const open = vi.spyOn(window, 'open').mockReturnValue(null)
+    const user = openGame(gameDay({}, { isBoard: false, canManageList: false, canSetPartner: false, canAssignSides: false }))
+    await user.click(await screen.findByRole('button', { name: 'Enviar no WhatsApp' }))
+    const message = await screen.findByRole<HTMLTextAreaElement>('textbox', { name: 'Mensagem' })
+    expect(message.value).toMatch(/^\*Domingo\*[^]*1\. Ana\n2\. Bia/)
+    // No computador local, o endereço não serviria para os outros.
+    expect(message.value).not.toContain('localhost')
+
+    await user.type(message, ' Bora & sem atraso!')
+    await user.click(button('Copiar texto'))
+    expect(await navigator.clipboard.readText()).toBe(message.value)
+    await user.click(button('Abrir WhatsApp'))
+    const address = new URL(String(open.mock.calls[0][0]))
+    expect(address.origin + address.pathname).toBe('https://wa.me/')
+    expect(address.searchParams.get('text')).toBe(message.value)
+    expect(message.value).toContain('Bora & sem atraso!')
+    expect(writes()).toEqual([])
+    open.mockRestore()
+  })
+})
 
 describe('lista do jogo', () => {
   it('coloca vários jogadores de uma vez, na ordem marcada, e só quem está fora da lista', async () => {

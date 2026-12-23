@@ -1,7 +1,7 @@
 import type { SelectOption } from '@tessera-ts/assets'
 import type {
-  ClubRole, DayOfWeek, FriendlyStatus, GameDayStatus, InvitationStatus, Laterality, Modality, PlayerKind, Position,
-  SubstituteOrder, TournamentFormat, TournamentStatus,
+  ClubRole, DayOfWeek, FriendlyStatus, GameDayStatus, Laterality, Modality, NotificationKind, PlayerKind, Position,
+  SubstituteOrder, TournamentFormat, TournamentKind, TournamentRole, TournamentStatus,
 } from '../api/types'
 
 export const modalityLabel: Record<Modality, string> = {
@@ -12,6 +12,11 @@ export const defaultPlayers: Record<Modality, number> = { Football11: 11, Footba
 /** O que o placar conta em cada modalidade. */
 export const scoreUnit: Record<Modality, string> = {
   Football11: 'gols', Football7: 'gols', Futsal: 'gols', Volleyball: 'sets', Basketball: 'pontos',
+}
+export const notificationLabel: Record<NotificationKind, { title: string; description: string }> = {
+  GameListOpened: { title: 'Lista do jogo aberta', description: 'Quando a diretoria abre um jogo de um campeonato em que você está no elenco.' },
+  ClubMembership: { title: 'Convites de clube', description: 'Quando um clube convida você. Para a diretoria, também quando alguém pede para entrar.' },
+  VotingOpened: { title: 'Votação aberta', description: 'Quando sai o placar de um jogo em que você jogou, para votar nos craques e perebas.' },
 }
 export const roleLabel: Record<ClubRole, string> = { President: 'Presidente', VicePresident: 'Vice-presidente', Member: 'Membro' }
 export const kindLabel: Record<PlayerKind, string> = {
@@ -35,7 +40,18 @@ export const formatLabel: Record<TournamentFormat, string> = {
 export const tournamentStatusLabel: Record<TournamentStatus, string> = {
   Registration: 'Inscrições abertas', Rounds: 'Em andamento', Knockout: 'Mata-mata', Finished: 'Encerrado',
 }
-export const invitationLabel: Record<InvitationStatus, string> = { Pending: 'Convidado', Accepted: 'Participa', Declined: 'Recusou' }
+export const tournamentKindLabel: Record<TournamentKind, string> = { Teams: 'Por equipes', Individual: 'Individual', Clubs: 'Entre clubes' }
+/** Quem disputa, no singular e no plural. */
+export const competitorLabel: Record<TournamentKind, [string, string]> = {
+  Teams: ['equipe', 'equipes'], Individual: ['competidor', 'competidores'], Clubs: ['clube', 'clubes'],
+}
+export const tournamentRoleLabel: Record<Exclude<TournamentRole, 'None'>, string> = {
+  Organizer: 'Você organiza', Competitor: 'Você participa', Invited: 'Convite para responder', Requested: 'Pedido enviado',
+}
+/** Modalidade do sistema ou o esporte que a pessoa escreveu. */
+export const sportName = ({ modality, sport }: { modality: Modality | null; sport: string | null }) => (modality ? modalityLabel[modality] : sport ?? '')
+/** Vôlei e basquete sempre têm vencedor. */
+export const hasDraws = (modality: Modality) => modality !== 'Volleyball' && modality !== 'Basketball'
 export const friendlyStatusLabel: Record<FriendlyStatus, string> = {
   Proposed: 'Aguardando resposta', Scheduled: 'Marcado', Declined: 'Recusado', Finished: 'Encerrado', Cancelled: 'Cancelado',
 }
@@ -52,3 +68,5 @@ export const positionLabel: Record<Position, string> = {
 /** Opções de `Select` a partir de um mapa de rótulos. */
 export const optionsOf = (labels: Record<string, string>): SelectOption[] =>
   Object.entries(labels).map(([value, label]) => ({ value, label }))
+/** "1 equipe", "3 equipes". */
+export const countOf = (count: number, [one, many]: [string, string]) => `${count} ${count === 1 ? one : many}`

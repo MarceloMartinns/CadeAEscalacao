@@ -1,10 +1,15 @@
 using System.Linq.Expressions;
+using CadeAEscalacao.Domain.Bets;
 using CadeAEscalacao.Domain.Championships;
 using CadeAEscalacao.Domain.Clubs;
 using CadeAEscalacao.Domain.Common;
+using CadeAEscalacao.Domain.Finance;
+using CadeAEscalacao.Domain.Forum;
 using CadeAEscalacao.Domain.Friendlies;
 using CadeAEscalacao.Domain.GameDays;
+using CadeAEscalacao.Domain.Notifications;
 using CadeAEscalacao.Domain.People;
+using CadeAEscalacao.Domain.Records;
 using CadeAEscalacao.Domain.Tournaments;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
@@ -82,9 +87,25 @@ internal sealed class PersonConfiguration : IEntityTypeConfiguration<Person>
         builder.Ignore(p => p.HasAccount);
         builder.Ignore(p => p.HasProfile);
         builder.Property(p => p.Modalities).HasConversion(EnumList<Modality>.Converter, EnumList<Modality>.Comparer).HasDefaultValue(new List<Modality>());
+        builder.Property(p => p.MutedNotifications)
+            .HasConversion(EnumList<NotificationKind>.Converter, EnumList<NotificationKind>.Comparer).HasDefaultValue(new List<NotificationKind>());
         builder.Property(p => p.WeightKg).HasPrecision(5, 2);
         builder.HasIndex(p => p.UserId).IsUnique();
         builder.HasOne<AppUser>().WithOne().HasForeignKey<Person>(p => p.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class PushDeviceConfiguration : IEntityTypeConfiguration<PushDevice>
+{
+    public void Configure(EntityTypeBuilder<PushDevice> builder)
+    {
+        builder.IsAggregate("push_devices");
+        builder.Property(d => d.Endpoint).HasMaxLength(1000);
+        builder.Property(d => d.P256dh).HasMaxLength(200);
+        builder.Property(d => d.Auth).HasMaxLength(100);
+        builder.HasIndex(d => d.Endpoint).IsUnique();
+        builder.HasIndex(d => d.PersonId);
+        builder.HasOne<Person>().WithMany().HasForeignKey(d => d.PersonId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -124,20 +145,6 @@ internal sealed class SkillVoteConfiguration : IEntityTypeConfiguration<SkillVot
         builder.HasOne<Club>().WithMany().HasForeignKey(v => v.ClubId).OnDelete(DeleteBehavior.Cascade);
         builder.HasOne<Person>().WithMany().HasForeignKey(v => v.VoterId).OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Person>().WithMany().HasForeignKey(v => v.TargetId).OnDelete(DeleteBehavior.Restrict);
-    }
-}
-
-internal sealed class TeamConfiguration : IEntityTypeConfiguration<Team>
-{
-    public void Configure(EntityTypeBuilder<Team> builder)
-    {
-        builder.IsAggregate("teams");
-        builder.HasOne<Club>().WithMany().HasForeignKey(t => t.ClubId).OnDelete(DeleteBehavior.Cascade);
-        builder.HasParts(t => t.Players, "team_players", "TeamId", p =>
-        {
-            p.HasIndex("TeamId", nameof(TeamPlayer.PersonId)).IsUnique();
-            p.RefersToPerson(nameof(TeamPlayer.PersonId));
-        });
     }
 }
 
@@ -228,18 +235,29 @@ internal sealed class TournamentConfiguration : IEntityTypeConfiguration<Tournam
     public void Configure(EntityTypeBuilder<Tournament> builder)
     {
         builder.IsAggregate("tournaments");
-        builder.HasOne<Club>().WithMany().HasForeignKey(t => t.OrganizerClubId).OnDelete(DeleteBehavior.Restrict);
+        builder.Ignore(t => t.Competitors);
+        builder.Property(t => t.Description).HasMaxLength(Tournament.MaxDescriptionLength);
+        builder.HasIndex(t => t.IsPublic);
+        builder.HasOne<Club>().WithMany().HasForeignKey(t => t.ClubId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Person>().WithMany().HasForeignKey(t => t.CreatorId).OnDelete(DeleteBehavior.Restrict);
         builder.ComplexProperty(t => t.Scoring, s => s.IsScoring());
-        builder.HasParts(t => t.Invitations, "tournament_clubs", "TournamentId", i =>
+        builder.HasParts(t => t.Organizers, "tournament_organizers", "TournamentId", o =>
         {
-            i.HasIndex("TournamentId", nameof(ClubInvitation.ClubId)).IsUnique();
-            i.HasOne(typeof(Club)).WithMany().HasForeignKey(nameof(ClubInvitation.ClubId)).OnDelete(DeleteBehavior.Restrict);
+            o.HasIndex("TournamentId", nameof(TournamentOrganizer.PersonId)).IsUnique();
+            o.RefersToPerson(nameof(TournamentOrganizer.PersonId));
         });
-        builder.HasParts(t => t.Teams, "tournament_teams", "TournamentId", t =>
+        builder.HasParts(t => t.Entrants, "tournament_entrants", "TournamentId", e =>
         {
-            t.Property(x => x.Group).HasColumnName("group_number");
-            t.HasIndex("TournamentId", nameof(TournamentTeam.TeamId)).IsUnique();
-            t.HasOne(typeof(Team)).WithMany().HasForeignKey(nameof(TournamentTeam.TeamId)).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Group).HasColumnName("group_number");
+            e.HasIndex("TournamentId", nameof(Entrant.PersonId)).IsUnique();
+            e.HasIndex("TournamentId", nameof(Entrant.ClubId)).IsUnique();
+            e.RefersToPerson(nameof(Entrant.PersonId));
+            e.HasOne(typeof(Club)).WithMany().HasForeignKey(nameof(Entrant.ClubId)).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.HasParts(t => t.Players, "tournament_players", "TournamentId", p =>
+        {
+            p.HasIndex("TournamentId", nameof(EntrantPlayer.PersonId)).IsUnique();
+            p.RefersToPerson(nameof(EntrantPlayer.PersonId));
         });
         builder.HasParts(t => t.Fixtures, "tournament_fixtures", "TournamentId", f =>
         {
@@ -263,5 +281,114 @@ internal sealed class FriendlyConfiguration : IEntityTypeConfiguration<Friendly>
             e.HasIndex("FriendlyId", nameof(FriendlyEntry.PersonId)).IsUnique();
             e.RefersToPerson(nameof(FriendlyEntry.PersonId));
         });
+    }
+}
+
+internal sealed class TopicConfiguration : IEntityTypeConfiguration<Topic>
+{
+    public void Configure(EntityTypeBuilder<Topic> builder)
+    {
+        builder.IsAggregate("topics");
+        builder.Ignore(t => t.IsPoll);
+        builder.Property(t => t.Title).HasMaxLength(120);
+        builder.Property(t => t.Body).HasMaxLength(Topic.MaxBodyLength);
+        builder.HasIndex(t => t.ClubId);
+        builder.HasOne<Club>().WithMany().HasForeignKey(t => t.ClubId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Person>().WithMany().HasForeignKey(t => t.AuthorId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasParts(t => t.Options, "topic_options", "TopicId");
+        builder.HasParts(t => t.Votes, "topic_votes", "TopicId", v =>
+        {
+            v.HasIndex("TopicId", nameof(PollVote.PersonId)).IsUnique();
+            v.RefersToPerson(nameof(PollVote.PersonId));
+        });
+        builder.HasParts(t => t.Comments, "topic_comments", "TopicId", c =>
+        {
+            c.Property(x => x.Text).HasMaxLength(Topic.MaxCommentLength);
+            c.RefersToPerson(nameof(TopicComment.AuthorId));
+        });
+        builder.HasParts(t => t.Likes, "topic_likes", "TopicId", l =>
+        {
+            // Sem o filtro, o Postgres deixaria duas curtidas no tópico, porque nulo é diferente de nulo.
+            l.HasIndex("TopicId", nameof(TopicLike.PersonId), nameof(TopicLike.CommentId)).IsUnique().AreNullsDistinct(false);
+            l.RefersToPerson(nameof(TopicLike.PersonId));
+        });
+    }
+}
+
+internal sealed class ClubRecordConfiguration : IEntityTypeConfiguration<ClubRecord>
+{
+    public void Configure(EntityTypeBuilder<ClubRecord> builder)
+    {
+        builder.IsAggregate("club_records");
+        builder.HasIndex(r => r.ClubId);
+        builder.HasOne<Club>().WithMany().HasForeignKey(r => r.ClubId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasParts(r => r.Marks, "club_record_marks", "RecordId", m => m.RefersToPerson(nameof(RecordMark.PersonId)));
+    }
+}
+
+internal sealed class ChampionshipBillingConfiguration : IEntityTypeConfiguration<ChampionshipBilling>
+{
+    public void Configure(EntityTypeBuilder<ChampionshipBilling> builder)
+    {
+        builder.IsAggregate("championship_billings");
+        builder.HasIndex(b => b.ClubId);
+        builder.HasIndex(b => b.ChampionshipId).IsUnique();
+        builder.HasOne<Club>().WithMany().HasForeignKey(b => b.ClubId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Championship>().WithMany().HasForeignKey(b => b.ChampionshipId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasParts(b => b.Prices, "game_prices", "BillingId", p =>
+        {
+            p.Property(x => x.From).HasColumnName("starts_on");
+            p.Property(x => x.Regular).HasPrecision(10, 2);
+            p.Property(x => x.Guest).HasPrecision(10, 2);
+        });
+        builder.HasParts(b => b.Overrides, "charge_overrides", "BillingId", o =>
+        {
+            o.HasIndex(nameof(ChargeOverride.GameDayId), nameof(ChargeOverride.PersonId)).IsUnique();
+            o.HasOne(typeof(GameDay)).WithMany().HasForeignKey(nameof(ChargeOverride.GameDayId)).OnDelete(DeleteBehavior.Cascade);
+            o.RefersToPerson(nameof(ChargeOverride.PersonId));
+        });
+    }
+}
+
+internal sealed class LedgerEntryConfiguration : IEntityTypeConfiguration<LedgerEntry>
+{
+    public void Configure(EntityTypeBuilder<LedgerEntry> builder)
+    {
+        builder.IsAggregate("ledger_entries");
+        builder.HasIndex(e => new { e.ClubId, e.PersonId });
+        builder.Property(e => e.Amount).HasPrecision(10, 2);
+        builder.HasOne<Club>().WithMany().HasForeignKey(e => e.ClubId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Person>().WithMany().HasForeignKey(e => e.PersonId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+internal sealed class ExpenseSplitConfiguration : IEntityTypeConfiguration<ExpenseSplit>
+{
+    public void Configure(EntityTypeBuilder<ExpenseSplit> builder)
+    {
+        builder.IsAggregate("expense_splits");
+        builder.HasIndex(s => s.ClubId);
+        builder.Property(s => s.Total).HasPrecision(10, 2);
+        builder.HasOne<Club>().WithMany().HasForeignKey(s => s.ClubId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasParts(s => s.Shares, "expense_shares", "SplitId", p =>
+        {
+            p.Property(x => x.Amount).HasPrecision(10, 2);
+            p.HasIndex("SplitId", nameof(SplitShare.PersonId)).IsUnique();
+            p.RefersToPerson(nameof(SplitShare.PersonId));
+        });
+    }
+}
+
+internal sealed class WagerConfiguration : IEntityTypeConfiguration<Wager>
+{
+    public void Configure(EntityTypeBuilder<Wager> builder)
+    {
+        builder.ToTable("wagers");
+        builder.Property(w => w.Id).ValueGeneratedNever();
+        builder.HasIndex(w => new { w.ClubId, w.PersonId, w.FriendlyId, w.SeasonId }).IsUnique().AreNullsDistinct(false);
+        builder.HasOne<Club>().WithMany().HasForeignKey(w => w.ClubId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Person>().WithMany().HasForeignKey(w => w.PersonId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Friendly>().WithMany().HasForeignKey(w => w.FriendlyId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Championship>().WithMany().HasForeignKey(w => w.ChampionshipId).OnDelete(DeleteBehavior.Cascade);
     }
 }

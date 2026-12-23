@@ -1,6 +1,6 @@
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
-import { Avatar, Breadcrumbs, Button, Chip, Typography, type BreadcrumbItem } from '@tessera-ts/assets'
+import { Avatar, Breadcrumbs, Button, Chip, IconButton, Typography, type BreadcrumbItem } from '@tessera-ts/assets'
 import { TemplateIcon, type TemplateIconName } from '@tessera-ts/templates'
 import type { SxProps } from '@mui/material/styles'
 import type { ReactNode } from 'react'
@@ -14,6 +14,8 @@ interface PageHeroProps {
   crestUrl?: string | null
   badges?: ReactNode
   actions?: ReactNode
+  /** Botão pequeno no canto de cima, ao lado do caminho. */
+  corner?: ReactNode
   breadcrumbs?: BreadcrumbItem[]
 }
 
@@ -44,15 +46,16 @@ export function HeroSurface({ hero, component = 'div', sx, children }: HeroSurfa
 }
 
 /** Topo da tela sobre o gramado: caminho, título, dados curtos e a ação principal. */
-export function PageHero({ title, subtitle, icon, crestUrl, badges, actions, breadcrumbs }: PageHeroProps) {
+export function PageHero({ title, subtitle, icon, crestUrl, badges, actions, corner, breadcrumbs }: PageHeroProps) {
   const { hero } = useBrand()
   return (
     <Box sx={{ mb: 2.5 }}>
       <HeroSurface hero={hero} component="header" sx={{ p: { xs: 2.5, sm: 3.5 } }}>
         {breadcrumbs && (
-          <Box sx={{ mb: 2 }}>
+          <Stack direction="row" sx={{ mb: 2, gap: 2, alignItems: 'center', justifyContent: 'space-between' }}>
             <Breadcrumbs items={breadcrumbs} fontSize={14} linkColor={hero.subtitle} currentColor={hero.text} separatorColor={hero.subtitle} />
-          </Box>
+            {corner}
+          </Stack>
         )}
         <Stack direction="row" sx={{ gap: 2, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between' }}>
           <Stack direction="row" sx={{ gap: 2, alignItems: 'center', flex: '1 1 260px', minWidth: 0 }}>
@@ -79,6 +82,12 @@ export function PageHero({ title, subtitle, icon, crestUrl, badges, actions, bre
 export function HeroChip({ label, danger }: { label: string; danger?: boolean }) {
   const { hero } = useBrand()
   return <Chip label={label} {...(danger ? { backgroundColor: '#FFFFFF', textColor: '#B91C1C' } : { backgroundColor: hero.text, textColor: hero.background })} />
+}
+
+/** Botão só com ícone sobre o topo, com as cores dele invertidas. */
+export function HeroIconButton({ icon, label, onClick }: { icon: TemplateIconName; label: string; onClick: () => void }) {
+  const { hero } = useBrand()
+  return <IconButton icon={<TemplateIcon name={icon} size="inherit" />} label={label} variant="filled" color={hero.text} iconColor={hero.background} onClick={onClick} />
 }
 
 /** Botão principal sobre o topo, com as cores dele invertidas para se destacar. */

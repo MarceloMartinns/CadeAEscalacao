@@ -1,4 +1,5 @@
 using CadeAEscalacao.Application.Abstractions;
+using CadeAEscalacao.Infrastructure.Notifications;
 using CadeAEscalacao.Infrastructure.Persistence;
 using CadeAEscalacao.Infrastructure.Storage;
 using Microsoft.EntityFrameworkCore;
@@ -56,6 +57,13 @@ public static class DependencyInjection
             options,
             sp.GetRequiredService<ILogger<SupabaseImageStorage>>()));
 
+    /// <summary>Avisos no celular. Sem as chaves, a API funciona e só não há avisos.</summary>
+    public static IServiceCollection AddPush(this IServiceCollection services, PushOptions options) => services
+        .AddSingleton<IPushSender>(sp => new WebPushSender(
+            new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(20) },
+            options,
+            sp.GetRequiredService<ILogger<WebPushSender>>()));
+
     /// <summary>Separado do banco para os testes usarem outro provedor.</summary>
     public static IServiceCollection AddRepositories(this IServiceCollection services) => services
         .AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<AppDbContext>())
@@ -63,9 +71,15 @@ public static class DependencyInjection
         .AddScoped<IClubRepository, ClubRepository>()
         .AddScoped<ISkillVoteRepository, SkillVoteRepository>()
         .AddScoped<IGameBallotRepository, GameBallotRepository>()
-        .AddScoped<ITeamRepository, TeamRepository>()
         .AddScoped<IChampionshipRepository, ChampionshipRepository>()
         .AddScoped<IGameDayRepository, GameDayRepository>()
         .AddScoped<ITournamentRepository, TournamentRepository>()
-        .AddScoped<IFriendlyRepository, FriendlyRepository>();
+        .AddScoped<IFriendlyRepository, FriendlyRepository>()
+        .AddScoped<IPushDeviceRepository, PushDeviceRepository>()
+        .AddScoped<ITopicRepository, TopicRepository>()
+        .AddScoped<IClubRecordRepository, ClubRecordRepository>()
+        .AddScoped<IWagerRepository, WagerRepository>()
+        .AddScoped<IChampionshipBillingRepository, ChampionshipBillingRepository>()
+        .AddScoped<ILedgerRepository, LedgerRepository>()
+        .AddScoped<IExpenseSplitRepository, ExpenseSplitRepository>();
 }

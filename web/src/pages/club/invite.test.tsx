@@ -65,7 +65,7 @@ describe('convite no Início', () => {
   it('quem foi convidado aceita ou recusa ali mesmo', async () => {
     signIn('Member')
     serve({
-      'GET /api/home': { games: [], friendlies: [], championships: [], alerts: [{ kind: 'ClubInvitation', clubId: 'c9', clubName: 'Clube Estrela', tournamentId: null, text: 'Você foi convidado para entrar no clube.' }] } satisfies Home,
+      'GET /api/home': { games: [], friendlies: [], championships: [], alerts: [{ kind: 'ClubInvitation', clubId: 'c9', title: 'Clube Estrela', tournamentId: null, text: 'Você foi convidado para entrar no clube.' }] } satisfies Home,
       'POST /api/clubs/c9/invitations/answer': undefined,
     })
     const user = openSite('/')

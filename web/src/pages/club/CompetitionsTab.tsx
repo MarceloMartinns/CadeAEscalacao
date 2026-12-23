@@ -6,7 +6,7 @@ import { api, useAction, useGet } from '../../api/client'
 import type { ChampionshipSummary, CreatedId, TournamentSummary } from '../../api/types'
 import { Async } from '../../components/Async'
 import { CardGrid, Columns, LinkCard, Section } from '../../components/Section'
-import { formatLabel, modalityLabel, tournamentStatusLabel } from '../../lib/labels'
+import { competitorLabel, countOf, formatLabel, modalityLabel, sportName, tournamentStatusLabel } from '../../lib/labels'
 import { ChampionshipForm } from '../championship/ChampionshipForm'
 import { TournamentForm } from '../tournament/TournamentForm'
 import type { ClubTabProps } from './ClubPage'
@@ -39,18 +39,18 @@ export function CompetitionsTab({ club, isBoard }: ClubTabProps) {
         </Async>
       </Section>
       <Section
-        title="Por equipe"
+        title="Por equipes"
         icon="groups"
-        description="Equipes fixas, do clube ou de clubes convidados, com tabela de jogos."
-        actions={isBoard && <Button onClick={() => setCreating('team')}>Criar por equipe</Button>}
+        description="Equipes fixas só com membros, como titulares e reservas ou por faixa de idade."
+        actions={isBoard && <Button onClick={() => setCreating('team')}>Criar por equipes</Button>}
       >
         <Async query={byTeam}>
-          {(list) => list.length === 0 ? <EmptyState icon={<TemplateIcon name="trophy" size="inherit" />} message="Nenhum campeonato por equipe" description={isBoard ? 'Crie um e convide outros clubes.' : 'A diretoria do clube ainda não criou nenhum.'} /> : (
+          {(list) => list.length === 0 ? <EmptyState icon={<TemplateIcon name="trophy" size="inherit" />} message="Nenhum campeonato por equipes" description={isBoard ? 'Crie o primeiro e separe os membros em equipes.' : 'A diretoria do clube ainda não criou nenhum.'} /> : (
             <CardGrid>
               {list.map((item) => (
-                <LinkCard key={item.id} href={`/torneios/${item.id}`} icon="trophy" title={item.name} subtitle={`Organizado por ${item.organizerName}`}>
-                  <Chip label={item.myClubStatus === 'Pending' ? 'Convite para responder' : tournamentStatusLabel[item.status]} color={item.myClubStatus === 'Pending' ? 'warning' : item.status === 'Finished' ? 'neutral' : 'success'} />
-                  <Typography fontSize={14} textColor="text.secondary">{modalityLabel[item.modality]} · {formatLabel[item.format]}</Typography>
+                <LinkCard key={item.id} href={`/torneios/${item.id}`} icon="trophy" title={item.name} subtitle={`${sportName(item)} · ${formatLabel[item.format]}`}>
+                  <Chip label={tournamentStatusLabel[item.status]} color={item.status === 'Finished' ? 'neutral' : 'success'} />
+                  <Typography fontSize={14} textColor="text.secondary">{countOf(item.competitors, competitorLabel.Teams)}</Typography>
                 </LinkCard>
               ))}
             </CardGrid>
@@ -65,10 +65,10 @@ export function CompetitionsTab({ club, isBoard }: ClubTabProps) {
         }, 'Campeonato criado. Agora monte o elenco.')} />
       )}
       {creating === 'team' && (
-        <TournamentForm {...form} modalities={club.profile.modalities} onSubmit={(body) => void run(async () => {
+        <TournamentForm {...form} isInternal modalities={club.profile.modalities} onSubmit={(body) => void run(async () => {
           const { id } = await api.post<CreatedId>(`/api/clubs/${club.id}/tournaments`, body)
           navigate(`/torneios/${id}`)
-        }, 'Campeonato criado. Agora inscreva as equipes.')} />
+        }, 'Campeonato criado. Agora monte as equipes.')} />
       )}
     </>
   )

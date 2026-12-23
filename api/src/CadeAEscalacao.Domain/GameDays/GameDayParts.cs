@@ -49,6 +49,9 @@ public sealed class GameEntry
     /// <summary>Tirou o nome da lista.</summary>
     public bool IsOut { get; internal set; }
 
+    /// <summary>Dia em que saiu, para a cobrança saber se avisou no prazo. Nulo para quem já ficou de fora ao abrir a lista.</summary>
+    public DateOnly? LeftOn { get; internal set; }
+
     /// <summary>Ficou com uma das vagas quando a lista fechou.</summary>
     public bool IsPlaying { get; internal set; }
 

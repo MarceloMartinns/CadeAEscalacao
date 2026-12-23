@@ -1,9 +1,14 @@
+using CadeAEscalacao.Application.Bets;
 using CadeAEscalacao.Application.Championships;
 using CadeAEscalacao.Application.Clubs;
 using CadeAEscalacao.Application.Common;
+using CadeAEscalacao.Application.Finance;
+using CadeAEscalacao.Application.Forum;
 using CadeAEscalacao.Application.GameDays;
 using CadeAEscalacao.Application.Home;
+using CadeAEscalacao.Application.Notifications;
 using CadeAEscalacao.Application.People;
+using CadeAEscalacao.Application.Records;
 using CadeAEscalacao.Application.Tournaments;
 using FluentValidation;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,12 +24,17 @@ public static class DependencyInjection
         .AddScoped<ProfileService>()
         .AddScoped<ClubService>()
         .AddScoped<SkillService>()
-        .AddScoped<TeamService>()
         .AddScoped<FriendlyService>()
+        .AddScoped<ForumService>()
+        .AddScoped<BetService>()
+        .AddScoped<RecordService>()
+        .AddScoped<FinanceService>()
         .AddScoped<ChampionshipService>()
         .AddScoped<PlayerProfileService>()
         .AddScoped<GameDayService>()
         .AddScoped<GameVotingService>()
         .AddScoped<TournamentService>()
-        .AddScoped<HomeService>();
+        .AddScoped<HomeService>()
+        .AddScoped<NotificationService>()
+        .AddScoped<NotificationDelivery>();
 }

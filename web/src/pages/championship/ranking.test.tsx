@@ -66,6 +66,6 @@ describe('critérios da classificação', () => {
     openSite('/campeonatos/k1')
     expect(await screen.findByText(/Critérios, em ordem: pontos, mais jogos e saldo de gols\. Quem empata em todos divide a posição/)).toBeInTheDocument()
     const podium = within(await screen.findByRole('list', { name: 'Três primeiros' })).getAllByRole('listitem')
-    expect(podium.map((item) => item.textContent?.match(/\dº/)?.[0])).toEqual(['1º', '2º', '2º'])
+    expect(podium.map((item) => within(item).getByRole('img').getAttribute('aria-label'))).toEqual(['1º lugar', '2º lugar', '2º lugar'])
   })
 })

@@ -4,6 +4,7 @@ import type { RankingRow } from '../../api/types'
 import { PlayerButton, type ProfileScope } from '../../components/PlayerProfile'
 import { formatPercent } from '../../lib/format'
 import { medalColors } from '../../theme/tessera'
+import { MedalEngraving } from './MedalEngraving'
 
 /** Os três primeiros lugares em destaque, acima da tabela: ouro, prata e bronze. Quem divide a posição tem a mesma cor. */
 export function Podium({ rows, scope }: { rows: RankingRow[]; scope: ProfileScope }) {
@@ -18,11 +19,12 @@ export function Podium({ rows, scope }: { rows: RankingRow[]; scope: ProfileScop
           <Box
             component="li"
             key={row.person.id}
-            sx={{ display: 'flex', gap: 1.5, alignItems: 'center', p: 2, borderRadius: 3, border: `1px solid ${border}`, background: `linear-gradient(135deg, ${from}, ${to})` }}
+            sx={{ position: 'relative', overflow: 'hidden', display: 'flex', gap: 1.5, alignItems: 'center', p: 2, minHeight: 66, borderRadius: 3, border: `1px solid ${border}`, background: `linear-gradient(135deg, ${from}, ${to})` }}
           >
-            <Typography component="span" fontSize={26} fontWeight={700} textColor={text}>{row.place}º</Typography>
+            <MedalEngraving place={row.place} />
             <Avatar name={row.person.name} src={row.person.photoUrl ?? undefined} size={44} decorative backgroundColor="#FFFFFF" textColor={text} />
-            <Box sx={{ minWidth: 0 }}>
+            {/* O espaço à direita é do número gravado. */}
+            <Box sx={{ position: 'relative', flex: 1, minWidth: 0, pr: 7 }}>
               <PlayerButton scope={scope} person={row.person}><Typography component="span" fontWeight={700} textColor={text}>{row.person.name}</Typography></PlayerButton>
               <Typography fontSize={14} textColor={text}>{row.points} pontos · {formatPercent(row.performance)}</Typography>
             </Box>

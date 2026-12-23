@@ -1,8 +1,7 @@
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
-import { Card, Chart, Chip, Link, Progress, Select, Typography, type ChartSeries } from '@tessera-ts/assets'
+import { Card, Chart, Chip, Link, Progress, Typography, type ChartSeries } from '@tessera-ts/assets'
 import { EmptyState, TemplateIcon } from '@tessera-ts/templates'
-import { useState } from 'react'
 import { useGet } from '../../api/client'
 import type { Award, ChampionshipAwards, GameAwards } from '../../api/types'
 import { Async } from '../../components/Async'
@@ -11,6 +10,7 @@ import { formatDate } from '../../lib/format'
 import { useBrand } from '../../theme/brand'
 import { awardColor, otherColor, seriesColors } from '../../theme/tessera'
 import type { ChampionshipTabProps } from './ChampionshipPage'
+import { useSeasonFilter } from './useSeasonFilter'
 
 type AwardKind = 'best' | 'worst'
 interface Tally { id: string; name: string; count: number }
@@ -35,16 +35,31 @@ function tally(games: GameAwards[], kind: AwardKind): Tally[] {
   return [...byPerson.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
 }
 
-/** Craques e perebas de um ano, em gráficos. */
+/**
+ * Meses do primeiro ao último jogo, em ordem, como `2026-03`. Uma temporada pode virar o ano:
+ * aí o rótulo leva o ano junto (`dez/26`, `jan/27`).
+ */
+export function monthsOf(games: GameAwards[]) {
+  if (games.length === 0) return []
+  const dates = games.map((game) => game.date).sort()
+  const [first, last] = [dates[0], dates[dates.length - 1]]
+  const keys: string[] = []
+  for (let [year, month] = [Number(first.slice(0, 4)), Number(first.slice(5, 7))]; `${year}-${String(month).padStart(2, '0')}` <= last.slice(0, 7); month === 12 ? (year++, month = 1) : month++) {
+    keys.push(`${year}-${String(month).padStart(2, '0')}`)
+  }
+  const severalYears = first.slice(0, 4) !== last.slice(0, 4)
+  return keys.map((key) => ({ key, label: MONTHS[Number(key.slice(5)) - 1] + (severalYears ? `/${key.slice(2, 4)}` : '') }))
+}
+
+/** Craques e perebas de uma temporada, em gráficos. */
 export function AwardsTab({ championship }: ChampionshipTabProps) {
-  const [year, setYear] = useState<string | null>(null)
-  const query = useGet<ChampionshipAwards>(`/api/championships/${championship.id}/awards${year ? `?year=${year}` : ''}`)
-  const years = query.data?.years ?? []
+  const { search, filter } = useSeasonFilter(championship)
+  const query = useGet<ChampionshipAwards>(`/api/championships/${championship.id}/awards${search}`)
 
   return (
     <Section
-      title="Craques e perebas" icon="star" description="Os mais votados de cada jogo ao longo do ano. No empate, conta para todos."
-      actions={years.length > 0 && <Select label="Ano" size="small" width={120} value={String(query.data!.year)} onChange={setYear} options={years.map((y) => ({ value: String(y), label: String(y) }))} />}
+      title="Craques e perebas" icon="star" description="Os mais votados de cada jogo ao longo da temporada. No empate, conta para todos."
+      actions={filter}
     >
       <Async query={query}>
         {({ games, hiddenGames }) => (
@@ -90,7 +105,7 @@ function Ranking({ kind, people }: { kind: AwardKind; people: Tally[] }) {
   const { surface } = useBrand()
   const hidden = people.length - MAX_RANKED
   return (
-    <Panel title={`${titles[kind]} do ano`}>
+    <Panel title={`${titles[kind]} da temporada`}>
       <Stack component="ol" sx={{ listStyle: 'none', m: 0, p: 0, gap: 1.75 }}>
         {people.slice(0, MAX_RANKED).map(({ id, name, count }) => (
           <li key={id}>
@@ -106,8 +121,9 @@ function Ranking({ kind, people }: { kind: AwardKind; people: Tally[] }) {
 /** Colunas por mês, divididas por pessoa. Quem não está entre os primeiros de nenhum dos dois gráficos entra em "Outros". */
 function ByMonth({ kind, games, people, colorOf }: { kind: AwardKind; games: GameAwards[]; people: Tally[]; colorOf: (id: string) => string | undefined }) {
   const named = people.filter((p) => colorOf(p.id))
-  const count = (matches: (id: string) => boolean) => MONTHS.map((_, month) =>
-    games.filter((game) => Number(game.date.slice(5, 7)) === month + 1).flatMap((game) => game[kind].people).filter((person) => person && matches(person.id)).length || null)
+  const months = monthsOf(games)
+  const count = (matches: (id: string) => boolean) => months.map(({ key }) =>
+    games.filter((game) => game.date.startsWith(key)).flatMap((game) => game[kind].people).filter((person) => person && matches(person.id)).length || null)
   const series: ChartSeries[] = named.map(({ id, name }) => ({ label: name, color: colorOf(id), data: count((other) => other === id) }))
   if (people.length > named.length) series.push({ label: 'Outros', color: otherColor, data: count((id) => !colorOf(id)) })
 
@@ -115,13 +131,13 @@ function ByMonth({ kind, games, people, colorOf }: { kind: AwardKind; games: Gam
     <Panel title={`${titles[kind]} mês a mês`}>
       {/* A tabela do gráfico para leitores de tela é larga: sem isto, a página rolaria para o lado no celular. */}
       <Box sx={{ position: 'relative', overflow: 'hidden' }}>
-        <Chart title={`${titles[kind]} mês a mês`} type="bar" stacked legend labels={MONTHS} series={series} chartHeight={280} formatValue={(value) => (value !== null && Number.isInteger(value) ? String(value) : '')} />
+        <Chart title={`${titles[kind]} mês a mês`} type="bar" stacked legend labels={months.map((m) => m.label)} series={series} chartHeight={280} formatValue={(value) => (value !== null && Number.isInteger(value) ? String(value) : '')} />
       </Box>
     </Panel>
   )
 }
 
-/** Um cartão por jogo, do primeiro ao último do ano. */
+/** Um cartão por jogo, do primeiro ao último da temporada. */
 function GameByGame({ games }: { games: GameAwards[] }) {
   const { surface } = useBrand()
   return (

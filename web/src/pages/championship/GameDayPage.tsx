@@ -17,6 +17,7 @@ import { formatLongDate, formatResult } from '../../lib/format'
 import { gameStatusLabel, kindLabel, scoreUnit } from '../../lib/labels'
 import { SIDES, teamsOf } from '../../lib/teams'
 import { GameDateDrawer } from './GameDate'
+import { ShareGameDrawer } from './ShareGameDrawer'
 import { PlayerSummary, TeamComparison } from './TeamComparison'
 
 const scopeOf = (day: GameDayDetails, championship?: ChampionshipDetails) => ({
@@ -33,6 +34,7 @@ export function GameDayPage() {
   const day = query.data
   const championship = useGet<ChampionshipDetails>(day ? `/api/championships/${day.championshipId}` : null).data
   const [isMoving, setIsMoving] = useState(false)
+  const [isSharing, setIsSharing] = useState(false)
   return (
     <Page
       clubId={day?.clubId}
@@ -40,7 +42,12 @@ export function GameDayPage() {
       icon="calendar"
       subtitle={day?.championshipName}
       badges={day && <HeroChip label={gameStatusLabel[day.status]} danger={day.status === 'Cancelled'} />}
-      actions={day?.permissions.isBoard && day.status !== 'Cancelled' && championship && <HeroButton onClick={() => setIsMoving(true)}>Alterar data</HeroButton>}
+      actions={day && championship && (
+        <>
+          <HeroButton onClick={() => setIsSharing(true)}>Enviar no WhatsApp</HeroButton>
+          {day.permissions.isBoard && day.status !== 'Cancelled' && <HeroButton onClick={() => setIsMoving(true)}>Alterar data</HeroButton>}
+        </>
+      )}
       breadcrumbs={day && [{ label: 'Clubes', href: '/clubes' }, { label: day.championshipName, href: `/campeonatos/${day.championshipId}?aba=jogos` }, { label: 'Jogo' }]}
     >
       <Async query={query}>
@@ -53,6 +60,7 @@ export function GameDayPage() {
           </>
         )}
       </Async>
+      {isSharing && day && championship && <ShareGameDrawer day={day} settings={championship.settings} onClose={() => setIsSharing(false)} />}
       {isMoving && day && championship && <GameDateDrawer game={day} seasons={championship.seasons} onClose={() => setIsMoving(false)} />}
     </Page>
   )

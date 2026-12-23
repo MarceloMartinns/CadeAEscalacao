@@ -9,11 +9,12 @@ import { useContext, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { api, useAction, useGet } from '../api/client'
 import type { ClubSummary, Me } from '../api/types'
+import { disablePush } from '../lib/push'
 import { BrandContext } from '../theme/brand'
 import { ClubAvatar } from './ClubAvatar'
 import { PageHero } from './PageHero'
 
-/** `clubId` marca o clube no menu e pinta a tela com as cores dele. */
+/** `clubId` marca o clube no menu e pinta a tela com as cores dele. Nulo: a tela não é de clube nenhum; sem valor: ainda não se sabe. */
 interface PageProps {
   title: string
   subtitle?: ReactNode
@@ -25,7 +26,9 @@ interface PageProps {
   badges?: ReactNode
   /** Ação principal da tela. */
   actions?: ReactNode
-  clubId?: string
+  /** Botão pequeno no canto de cima do topo. */
+  corner?: ReactNode
+  clubId?: string | null
   breadcrumbs?: BreadcrumbItem[]
   children: ReactNode
 }
@@ -51,14 +54,15 @@ export function Page({ title, clubId, children, ...hero }: PageProps) {
   }, [title])
 
   // Antes de pintar a tela, para ela não aparecer com as cores erradas. Enquanto não se sabe o clube, as cores ficam como estão.
-  const isLoading = CLUB_SCREENS.test(pathname) && (!clubId || !clubs)
+  const isLoading = CLUB_SCREENS.test(pathname) && (clubId === undefined || (clubId !== null && !clubs))
   const colors = clubs?.find((club) => club.id === clubId)?.profile.colors ?? null
   useLayoutEffect(() => {
     if (!isLoading) setColors(colors)
   }, [isLoading, colors, setColors])
 
   async function signOut() {
-    if (await run(() => api.post('/api/auth/logout'))) {
+    // Quem sai deixa de receber os avisos neste aparelho, que pode ser de outra pessoa.
+    if (await run(async () => { await disablePush().catch(() => undefined); await api.post('/api/auth/logout') })) {
       client.clear()
       navigate('/entrar')
     }
@@ -67,6 +71,7 @@ export function Page({ title, clubId, children, ...hero }: PageProps) {
   const items: ListItemData[] = [
     { id: '/', primary: 'Início', icon: icon('home'), href: '/' },
     { id: '/clubes', primary: 'Clubes', icon: icon('search'), href: '/clubes' },
+    { id: '/torneios', primary: 'Campeonatos', icon: icon('trophy'), href: '/torneios' },
     { id: '/perfil', primary: 'Meu cadastro', icon: icon('person'), href: '/perfil' },
     ...(clubs ?? []).map((club) => ({
       id: `/clubes/${club.id}`,
@@ -86,7 +91,7 @@ export function Page({ title, clubId, children, ...hero }: PageProps) {
         </Stack>
       )}
       sideMenuBackgroundColor="#FFFFFF"
-      sideMenu={{ items, selectedId: clubId ? `/clubes/${clubId}` : pathname }}
+      sideMenu={{ items, selectedId: clubId ? `/clubes/${clubId}` : pathname.startsWith('/torneios/') ? '/torneios' : pathname }}
       sideMenuFooter={(
         <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', p: 1.25, borderRadius: 3, bgcolor: surface.soft, border: `1px solid ${surface.line}` }}>
           <Avatar name={userName} src={me?.photoUrl ?? undefined} size={36} decorative />

@@ -4,7 +4,7 @@ import { expect } from 'vitest'
 import type { ClubRole } from '../api/types'
 import { createQueryClient } from '../api/queryClient'
 import { Root } from '../Root'
-import { clubDetails, clubSummary, me } from './fixtures'
+import { clubDetails, clubSummary, me, notificationSettings } from './fixtures'
 import { serve } from './server'
 
 /** Pessoa logada com um clube. Chame antes de `openSite`; o que o teste servir depois vale por cima. */
@@ -16,6 +16,7 @@ export function signIn(role: ClubRole = 'President') {
     'GET /api/clubs/c1/championships': [],
     'GET /api/clubs/c1/tournaments': [],
     'GET /api/home': { games: [], friendlies: [], championships: [], alerts: [] },
+    'GET /api/notifications': notificationSettings(),
   })
 }
 

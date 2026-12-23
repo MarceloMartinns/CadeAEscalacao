@@ -31,10 +31,6 @@ internal sealed record ScoreRequest(int ScoreA, int ScoreB);
 
 internal sealed record BallotRequest(IReadOnlyList<EntryScore> Scores, Guid? BestEntryId, Guid? WorstEntryId);
 
-internal sealed record ClubIdRequest(Guid ClubId);
-
-internal sealed record TeamIdRequest(Guid TeamId);
-
 internal sealed record ScheduleRequest(DateTimeOffset? PlaysAt);
 
 internal sealed record FixtureResultRequest(int HomeScore, int AwayScore, PenaltyScore? Penalties = null);
@@ -57,7 +53,7 @@ internal static class ChampionshipEndpoints
             service.RankingAsync(id, seasonId, ct));
         one.MapGet("/history", (Guid id, Guid? seasonId, ChampionshipService service, CancellationToken ct) =>
             service.HistoryAsync(id, seasonId, ct));
-        one.MapGet("/awards", (Guid id, int? year, GameVotingService service, CancellationToken ct) => service.AwardsAsync(id, year, ct));
+        one.MapGet("/awards", (Guid id, Guid? seasonId, GameVotingService service, CancellationToken ct) => service.AwardsAsync(id, seasonId, ct));
 
         one.MapGet("/profiles", (Guid id, Guid? seasonId, PlayerProfileService service, CancellationToken ct) =>
             service.ListAsync(id, seasonId, ct));
@@ -128,30 +124,41 @@ internal static class TournamentEndpoints
     public static void MapTournamentEndpoints(this IEndpointRouteBuilder api)
     {
         api.MapGet("/clubs/{clubId:guid}/tournaments", (Guid clubId, TournamentService service, CancellationToken ct) =>
-            service.ListAsync(clubId, ct));
-        api.MapPost("/clubs/{clubId:guid}/tournaments",
-            async (Guid clubId, TournamentRequest request, TournamentService service, CancellationToken ct) =>
-                new CreatedId(await service.CreateAsync(clubId, request, ct)));
+            service.ListInternalAsync(clubId, ct));
+        api.MapPost("/clubs/{clubId:guid}/tournaments", async (Guid clubId, TournamentRequest request, TournamentService service, CancellationToken ct) =>
+            new CreatedId(await service.CreateInternalAsync(clubId, request, ct)));
 
-        var one = api.MapGroup("/tournaments/{id:guid}");
-        one.MapPut("/period", (Guid id, PeriodRequest request, TournamentService service, CancellationToken ct) =>
-            service.RescheduleAsync(id, request, ct));
+        var all = api.MapGroup("/tournaments");
+        all.MapGet("/", (TournamentService service, CancellationToken ct) => service.ListMineAsync(ct));
+        all.MapGet("/public", (string? text, TournamentService service, CancellationToken ct) => service.SearchAsync(text, ct));
+        all.MapGet("/people", (string text, TournamentService service, CancellationToken ct) => service.SearchPeopleAsync(text, ct));
+        all.MapPost("/", async (TournamentRequest request, TournamentService service, CancellationToken ct) =>
+            new CreatedId(await service.CreateOpenAsync(request, ct)));
+
+        var one = all.MapGroup("/{id:guid}");
         one.MapGet("/", (Guid id, TournamentService service, CancellationToken ct) => service.GetAsync(id, ct));
-        one.MapPut("/", (Guid id, TournamentRequest request, TournamentService service, CancellationToken ct) =>
-            service.ConfigureAsync(id, request, ct));
-        one.MapPost("/clubs", (Guid id, ClubIdRequest request, TournamentService service, CancellationToken ct) =>
-            service.InviteAsync(id, request.ClubId, ct));
-        one.MapPost("/clubs/{clubId:guid}/answer", (Guid id, Guid clubId, AnswerRequest request, TournamentService service, CancellationToken ct) =>
-            service.AnswerInvitationAsync(id, clubId, request.Accept, ct));
-        one.MapPost("/teams", (Guid id, TeamIdRequest request, TournamentService service, CancellationToken ct) =>
-            service.RegisterTeamAsync(id, request.TeamId, ct));
-        one.MapDelete("/teams/{teamId:guid}", (Guid id, Guid teamId, TournamentService service, CancellationToken ct) =>
-            service.UnregisterTeamAsync(id, teamId, ct));
+        one.MapPut("/", (Guid id, TournamentRequest request, TournamentService service, CancellationToken ct) => service.ConfigureAsync(id, request, ct));
+        one.MapDelete("/", (Guid id, TournamentService service, CancellationToken ct) => service.DeleteAsync(id, ct));
+        one.MapPut("/period", (Guid id, PeriodRequest request, TournamentService service, CancellationToken ct) => service.RescheduleAsync(id, request, ct));
+        one.MapPut("/organizers/{personId:guid}", (Guid id, Guid personId, TournamentService service, CancellationToken ct) =>
+            service.AddOrganizerAsync(id, personId, ct));
+        one.MapDelete("/organizers/{personId:guid}", (Guid id, Guid personId, TournamentService service, CancellationToken ct) =>
+            service.RemoveOrganizerAsync(id, personId, ct));
+        one.MapPost("/invitations", (Guid id, InviteRequest request, TournamentService service, CancellationToken ct) => service.InviteAsync(id, request, ct));
+        one.MapPost("/entry", (Guid id, EnterRequest request, TournamentService service, CancellationToken ct) => service.EnterAsync(id, request, ct));
+        one.MapPost("/entrants", async (Guid id, NewEntrantRequest request, TournamentService service, CancellationToken ct) =>
+            new CreatedId(await service.AddEntrantAsync(id, request, ct)));
+        one.MapPut("/entrants/{entrantId:guid}", (Guid id, Guid entrantId, TeamSheetRequest request, TournamentService service, CancellationToken ct) =>
+            service.UpdateTeamAsync(id, entrantId, request, ct));
+        one.MapPost("/entrants/{entrantId:guid}/accept", (Guid id, Guid entrantId, TournamentService service, CancellationToken ct) =>
+            service.AcceptRequestAsync(id, entrantId, ct));
+        one.MapDelete("/entrants/{entrantId:guid}", (Guid id, Guid entrantId, TournamentService service, CancellationToken ct) =>
+            service.RemoveEntrantAsync(id, entrantId, ct));
+        one.MapDelete("/players/me", (Guid id, TournamentService service, CancellationToken ct) => service.LeaveTeamAsync(id, ct));
         one.MapPost("/start", (Guid id, TournamentService service, CancellationToken ct) => service.StartAsync(id, ct));
         one.MapPost("/knockout", (Guid id, TournamentService service, CancellationToken ct) => service.StartKnockoutAsync(id, ct));
-        one.MapPut("/fixtures/{fixtureId:guid}/schedule",
-            (Guid id, Guid fixtureId, ScheduleRequest request, TournamentService service, CancellationToken ct) =>
-                service.ScheduleAsync(id, fixtureId, request.PlaysAt, ct));
+        one.MapPut("/fixtures/{fixtureId:guid}/schedule", (Guid id, Guid fixtureId, ScheduleRequest request, TournamentService service, CancellationToken ct) =>
+            service.ScheduleAsync(id, fixtureId, request.PlaysAt, ct));
         one.MapPut("/fixtures/{fixtureId:guid}/result",
             (Guid id, Guid fixtureId, FixtureResultRequest request, TournamentService service, CancellationToken ct) =>
                 service.RegisterResultAsync(id, fixtureId, request.HomeScore, request.AwayScore, request.Penalties, ct));
