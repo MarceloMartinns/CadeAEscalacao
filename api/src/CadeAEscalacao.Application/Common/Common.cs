@@ -60,6 +60,9 @@ public sealed class ClubAccess(ICurrentUser user, IPersonRepository people, IClu
 /// <summary>Busca os nomes e as fotos de várias pessoas de uma vez.</summary>
 public static class PeopleLookup
 {
+    public static async Task<IReadOnlyDictionary<Guid, Person>> ByIdAsync(this IPersonRepository people, IEnumerable<Guid> ids, CancellationToken ct) =>
+        (await people.ListAsync([.. ids.Distinct()], ct)).ToDictionary(p => p.Id);
+
     public static async Task<IReadOnlyDictionary<Guid, PersonDto>> NamesAsync(
         this IPersonRepository people, IEnumerable<Guid> ids, IImageStorage images, CancellationToken ct) =>
         (await people.ListAsync([.. ids.Distinct()], ct)).ToDictionary(p => p.Id, p => PersonDto.From(p, images));

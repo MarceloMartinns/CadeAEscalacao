@@ -186,23 +186,47 @@ public sealed class ClubTests
     private Championship Tuesday() => Championship.Create(_club, Modality.Futsal, new(
         "Terça", 5, DayOfWeek.Tuesday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
 
+    private static readonly SportPosition Keeper = new(Modality.Futsal, Position.Goalkeeper);
+    private static readonly SportPosition Libero = new(Modality.Volleyball, Position.Libero);
+
+    [Fact]
+    public void Positions_ThePersonsChoiceComesFirst_AndTheBoardsFillsTheOtherSports()
+    {
+        SportPosition pivo = new(Modality.Futsal, Position.Pivo);
+        var profile = new PersonProfile("Ana", "Souza", null, 62, 168, new(1995, 3, 10), Laterality.Right, Laterality.Right, [Modality.Futsal], []);
+        var today = new DateOnly(2026, 12, 18);
+        var person = Person.CreateWithAccount(Guid.NewGuid(), "ana@example.com", profile, today);
+        _club.UpdateMember(_member, PlayerKind.Regular, [Keeper, Libero], null);
+        var member = _club.GetMember(_member);
+        Modality[] both = [Modality.Futsal, Modality.Volleyball];
+        Assert.Equal([Keeper, Libero], member.PositionsOf(person, both));
+
+        person.UpdateProfile(profile with { Positions = [pivo] }, today);
+        Assert.Equal([pivo, Libero], member.PositionsOf(person, both));
+        Assert.Equal([pivo], member.PositionsOf(person, [Modality.Futsal]));
+    }
+
     [Fact]
     public void Members_StartAsOccasionalSubstitutes_AndTheBoardChangesKindPositionsAndRating()
     {
         Assert.All(_club.Members, m => Assert.Equal(PlayerKind.OccasionalSubstitute, m.Kind));
 
-        _club.UpdateMember(_member, PlayerKind.FixedSubstitute, [Position.Goalkeeper, Position.Goalkeeper, Position.Libero], 4);
+        _club.UpdateMember(_member, PlayerKind.FixedSubstitute, [Keeper, Keeper, Libero], 4);
 
         var member = _club.GetMember(_member);
         Assert.Equal((PlayerKind.FixedSubstitute, 4), (member.Kind, member.Rating));
-        Assert.Equal([Position.Goalkeeper, Position.Libero], member.Positions);
+        Assert.Equal([Keeper, Libero], member.Positions);
+        // Sem posições no pedido, ficam as que estão.
+        _club.UpdateMember(_member, PlayerKind.Regular, null, 4);
+        Assert.Equal([Keeper, Libero], member.Positions);
         // O clube não joga basquete, a nota vai até 5 e só membro tem tipo.
-        Assert.Throws<DomainException>(() => _club.UpdateMember(_member, PlayerKind.Regular, [Position.PointGuard], null));
+        Assert.Throws<DomainException>(() => _club.UpdateMember(_member, PlayerKind.Regular, [new(Modality.Basketball, Position.PointGuard)], null));
+        Assert.Throws<DomainException>(() => _club.UpdateMember(_member, PlayerKind.Regular, [new(Modality.Futsal, Position.Libero)], null));
         Assert.Throws<DomainException>(() => _club.UpdateMember(_member, PlayerKind.Regular, [], 6));
         Assert.Throws<DomainException>(() => _club.UpdateMember(Guid.NewGuid(), PlayerKind.Regular, [], null));
 
         _club.UpdateProfile(Profile with { Modalities = [Modality.Futsal] });
-        Assert.Equal([Position.Goalkeeper], member.Positions);
+        Assert.Equal([Keeper], member.Positions);
     }
 
     [Fact]
@@ -223,7 +247,7 @@ public sealed class ClubTests
     public void WhoLeavesTheClubAndComesBack_KeepsKindPositionsAndRating_ButNotThePair()
     {
         _club.SetRegulars([_member, _president]);
-        _club.UpdateMember(_member, PlayerKind.Regular, [Position.Goalkeeper], 4);
+        _club.UpdateMember(_member, PlayerKind.Regular, [Keeper], 4);
         var championship = Tuesday();
         championship.CreatePair(_club, _member, _president);
 
@@ -237,7 +261,7 @@ public sealed class ClubTests
 
         var member = _club.GetMember(_member);
         Assert.Equal((PlayerKind.Regular, 4), (member.Kind, member.Rating));
-        Assert.Equal([Position.Goalkeeper], member.Positions);
+        Assert.Equal([Keeper], member.Positions);
         Assert.Empty(_club.FormerMembers);
         // Volta para o fim da fila de quem escala, e a dupla fica para a diretoria refazer.
         Assert.Equal([_president, _member], championship.CoachRotation);
@@ -297,7 +321,7 @@ public sealed class ClubTests
     [Fact]
     public void Person_ProfileIsValidated()
     {
-        var profile = new PersonProfile("Ana", "Souza", "Aninha", 62.5m, 168, new(1995, 3, 10), Laterality.Right, Laterality.Both, [Modality.Basketball, Modality.Futsal, Modality.Futsal]);
+        var profile = new PersonProfile("Ana", "Souza", "Aninha", 62.5m, 168, new(1995, 3, 10), Laterality.Right, Laterality.Both, [Modality.Basketball, Modality.Futsal, Modality.Futsal], [Keeper, Keeper]);
         var today = new DateOnly(2026, 12, 18);
 
         var person = Person.CreateWithAccount(Guid.NewGuid(), "ana@example.com", profile, today);
@@ -305,6 +329,10 @@ public sealed class ClubTests
         Assert.True(person.HasAccount);
         Assert.Equal([Modality.Futsal, Modality.Basketball], person.Modalities);
         Assert.Equal((30, 31), (person.AgeOn(new(2026, 3, 9)), person.AgeOn(new(2026, 3, 10))));
+        Assert.Equal([Keeper], person.Positions);
+        // Posição de modalidade que a pessoa não joga, ou que não existe na modalidade.
+        Assert.Throws<DomainException>(() => person.UpdateProfile(profile with { Positions = [Libero] }, today));
+        Assert.Throws<DomainException>(() => person.UpdateProfile(profile with { Positions = [new(Modality.Futsal, Position.CenterForward)] }, today));
         Assert.Throws<DomainException>(() => person.UpdateProfile(profile with { Modalities = [] }, today));
         Assert.Throws<DomainException>(() => person.UpdateProfile(profile with { HeightCm = 1 }, today));
         Assert.Throws<DomainException>(() => person.UpdateProfile(profile with { BirthDate = today }, today));

@@ -5,7 +5,8 @@ import type { ChampionshipDetails, ClubDetails, GameDayDetails, GameEntry, Perso
 import { Async } from '../../components/Async'
 import { seasonIdOn } from '../../components/PlayerProfile'
 import { formatOverall, formatScore, overallOf } from '../../components/SkillProfile'
-import { lateralityLabel, positionLabel } from '../../lib/labels'
+import { lateralityLabel } from '../../lib/labels'
+import { positionCodes } from '../../lib/positions'
 import { SIDES, teamsOf } from '../../lib/teams'
 
 interface Scope { day: GameDayDetails; championship?: ChampionshipDetails }
@@ -27,7 +28,7 @@ export function PlayerSummary({ entry, ...scope }: Scope & { entry: GameEntry })
   const personId = entry.person?.id
   const profile = season.data?.players.find((p) => p.person.id === personId)
   const facts = [
-    entry.positions.map((p) => positionLabel[p]).join('/'),
+    positionCodes(entry.positions),
     profile?.preferredFoot && lateralityLabel[profile.preferredFoot],
     profile?.weightKg != null && `${profile.weightKg.toLocaleString('pt-BR')} kg`,
     profile?.age != null && `${profile.age} anos`,

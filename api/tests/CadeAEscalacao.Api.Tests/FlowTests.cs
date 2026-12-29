@@ -446,7 +446,8 @@ public sealed class FlowTests : IDisposable
         var ana = await _factory.SignUpAsync("Ana");
         var (clubId, championshipId, people) = await CreateChampionshipAsync(ana, regulars: 4);
         await ana.PutAsync(
-            $"/api/clubs/{clubId}/members/{people[1]}", new { kind = "Regular", positions = new[] { "Goalkeeper" }, rating = 4 });
+            $"/api/clubs/{clubId}/members/{people[1]}", new { kind = "Regular", positions = new[] { new { modality = "Futsal", position = "Goalkeeper" } }, rating = 4 });
+        Assert.Equal(new(Modality.Futsal, Position.Goalkeeper), Assert.Single((await ana.GetAsync<ClubDetails>($"/api/clubs/{clubId}")).Members.Single(m => m.Person.Id == people[1]).Positions));
         var bia = await _factory.SignUpAsync("Bia");
 
         // De fora do clube não vê nada.
@@ -701,7 +702,14 @@ public sealed class FlowTests : IDisposable
         var url = $"/api/championships/{championshipId}";
         var joined = Assert.Single((await ana.GetAsync<ChampionshipDetails>(url)).Players, p => p.Person.Id == biaId);
         Assert.Equal(PlayerKind.OccasionalSubstitute, joined.Kind);
-        await ana.PutAsync($"/api/clubs/{clubId}/members/{biaId}", new { kind = "Regular", positions = new[] { "Goalkeeper" }, rating = 4 });
+        // Quem tem conta escolhe as próprias posições, e a diretoria não muda.
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, (await ana.Http.PutAsJsonAsync(
+            $"/api/clubs/{clubId}/members/{biaId}", new { kind = "Regular", positions = Array.Empty<object>(), rating = 4 })).StatusCode);
+        await ana.PutAsync($"/api/clubs/{clubId}/members/{biaId}", new { kind = "Regular", positions = (object?)null, rating = 4 });
+        SportPosition keeper = new(Modality.Futsal, Position.Goalkeeper), libero = new(Modality.Volleyball, Position.Libero);
+        var profile = (await bia.GetAsync<MeResponse>("/api/me")).Profile!;
+        await bia.PutAsync("/api/me", profile with { Modalities = [Modality.Futsal, Modality.Volleyball], Positions = [keeper, libero] });
+        Assert.Equal([keeper, libero], (await bia.GetAsync<MeResponse>("/api/me")).Profile!.Positions);
 
         await bia.DeleteAsync($"/api/clubs/{clubId}/members/{biaId}");
         Assert.DoesNotContain((await ana.GetAsync<ChampionshipDetails>(url)).Players, p => p.Person.Id == biaId);
@@ -713,7 +721,9 @@ public sealed class FlowTests : IDisposable
 
         var back = Assert.Single((await ana.GetAsync<ChampionshipDetails>(url)).Players, p => p.Person.Id == biaId);
         Assert.Equal((PlayerKind.Regular, 4), (back.Kind, back.Rating));
-        Assert.Equal([Position.Goalkeeper], back.Positions);
+        // No campeonato de futsal só aparece a posição do futsal.
+        Assert.Equal([keeper], back.Positions);
+        Assert.Equal([keeper], (await ana.GetAsync<SeasonProfiles>($"{url}/profiles")).Players.Single(p => p.Person.Id == biaId).Positions);
         Assert.Contains((await bia.GetAsync<HomeResponse>("/api/home")).Championships, c => c.Id == championshipId);
     }
 
@@ -865,7 +875,7 @@ public sealed class FlowTests : IDisposable
 
         var me = await zeca.GetAsync<MeResponse>("/api/me");
         Assert.Equal((guest, (ProfileRequest?)null), (me.PersonId!.Value, me.Profile));
-        await zeca.PutAsync("/api/me", new ProfileRequest("José", "Souza", "Zeca", 80, 175, new DateOnly(1995, 1, 1), Laterality.Left, Laterality.Right, [Modality.Futsal]));
+        await zeca.PutAsync("/api/me", new ProfileRequest("José", "Souza", "Zeca", 80, 175, new DateOnly(1995, 1, 1), Laterality.Left, Laterality.Right, [Modality.Futsal], []));
         Assert.Equal((guest, "José"), ((await zeca.GetAsync<MeResponse>("/api/me")).PersonId!.Value, (await zeca.GetAsync<MeResponse>("/api/me")).Profile!.FirstName));
     }
 
@@ -981,5 +991,5 @@ public sealed class FlowTests : IDisposable
     }
 
     private static Task SetKindAsync(ApiClient board, Guid clubId, Guid personId, string kind) => board.PutAsync(
-        $"/api/clubs/{clubId}/members/{personId}", new { kind, positions = Array.Empty<string>(), rating = (int?)null });
+        $"/api/clubs/{clubId}/members/{personId}", new { kind, positions = (object?)null, rating = (int?)null });
 }

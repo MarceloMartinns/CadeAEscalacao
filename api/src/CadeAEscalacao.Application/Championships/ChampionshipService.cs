@@ -28,7 +28,7 @@ public sealed record CreateChampionshipRequest(ChampionshipRequest Settings, Sea
 public sealed record ChampionshipSummary(Guid Id, Guid ClubId, string Name, Modality Modality);
 
 /// <param name="Rating">Nota da diretoria. Nula para quem não é da diretoria.</param>
-public sealed record ChampionshipPlayerDto(PersonDto Person, PlayerKind Kind, IReadOnlyList<Position> Positions, int? Rating, Guid? PartnerId);
+public sealed record ChampionshipPlayerDto(PersonDto Person, PlayerKind Kind, IReadOnlyList<SportPosition> Positions, int? Rating, Guid? PartnerId);
 
 public sealed record PairDto(Guid Id, Guid FirstId, Guid SecondId);
 
@@ -85,7 +85,7 @@ public sealed class ChampionshipService(
         var championship = await championships.GetAsync(id, ct);
         var (club, me) = await access.MemberAsync(championship.ClubId, ct);
         var isBoard = club.IsBoard(me);
-        var names = await people.NamesAsync(club.Members.Select(m => m.PersonId), images, ct);
+        var persons = await people.ByIdAsync(club.Members.Select(m => m.PersonId), ct);
 
         return new ChampionshipDetails(
             championship.Id, club.Id, club.Name, isBoard, club.IsPresident(me), me,
@@ -95,7 +95,9 @@ public sealed class ChampionshipService(
             ModalityRules.For(championship.Modality).AllowsDraw,
             [
                 .. club.Members
-                    .Select(m => new ChampionshipPlayerDto(names[m.PersonId], m.Kind, m.Positions, isBoard ? m.Rating : null, championship.PartnerOf(m.PersonId)))
+                    .Select(m => new ChampionshipPlayerDto(
+                        PersonDto.From(persons[m.PersonId], images), m.Kind, m.PositionsOf(persons[m.PersonId], [championship.Modality]),
+                        isBoard ? m.Rating : null, championship.PartnerOf(m.PersonId)))
                     .OrderBy(p => p.Kind).ThenBy(p => p.Person.Name),
             ],
             [.. championship.Pairs.Select(p => new PairDto(p.Id, p.FirstId, p.SecondId))],

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { ChampionshipDetails, Season } from '../../api/types'
-import { ana, bia, caio, championship, davi, rankingRow } from '../../test/fixtures'
+import { ana, bia, caio, championship, davi, gameSummary, rankingRow } from '../../test/fixtures'
 import { button, choose, openSite, signIn } from '../../test/render'
 import { serve, writes } from '../../test/server'
 
@@ -67,5 +67,53 @@ describe('critérios da classificação', () => {
     expect(await screen.findByText(/Critérios, em ordem: pontos, mais jogos e saldo de gols\. Quem empata em todos divide a posição/)).toBeInTheDocument()
     const podium = within(await screen.findByRole('list', { name: 'Três primeiros' })).getAllByRole('listitem')
     expect(podium.map((item) => within(item).getByRole('img').getAttribute('aria-label'))).toEqual(['1º lugar', '2º lugar', '2º lugar'])
+  })
+})
+
+describe('temporada escolhida', () => {
+  const seasons: Season[] = [
+    { ...championship().seasons[0], id: 's2', name: '2027/1', startsOn: '2026-12-20', endsOn: '2090-06-30' },
+    { ...championship().seasons[0], id: 's1', name: '2026/2', startsOn: '2026-07-01', endsOn: '2026-12-19' },
+  ]
+  const answers = {
+    'GET /api/championships/k1/ranking?seasonId=s2': [rankingRow(ana, 1)],
+    'GET /api/championships/k1/ranking?seasonId=s1': [rankingRow(bia, 1)],
+    'GET /api/championships/k1/history?seasonId=s1': { games: [], rows: [] },
+    'GET /api/championships/k1/game-days': [gameSummary({ id: 'g2', date: '2026-12-27', coachName: 'Caio' }), gameSummary({ id: 'g1', date: '2026-12-13', coachName: 'Davi' })],
+  }
+  const season = () => screen.getByRole('combobox', { name: 'Temporada' })
+
+  it('os jogos começam na temporada atual e seguem a escolha', async () => {
+    const user = openTab('jogos', { seasons })
+    serve(answers)
+    expect(await screen.findByText('Caio')).toBeInTheDocument()
+    expect(season()).toHaveTextContent('2027/1')
+    expect(screen.queryByText('Davi')).not.toBeInTheDocument()
+
+    await choose(user, 'Temporada', '2026/2')
+    expect(await screen.findByText('Davi')).toBeInTheDocument()
+    expect(screen.queryByText('Caio')).not.toBeInTheDocument()
+
+    await choose(user, 'Temporada', 'Todos os jogos')
+    expect(await screen.findByText('Caio')).toBeInTheDocument()
+    expect(screen.getByText('Davi')).toBeInTheDocument()
+  })
+
+  it('avisa quando a temporada não tem jogos', async () => {
+    openTab('jogos', { seasons })
+    serve({ 'GET /api/championships/k1/game-days': [gameSummary({ date: '2026-12-13' })] })
+    expect(await screen.findByText('Nenhum jogo nesta temporada')).toBeInTheDocument()
+  })
+
+  it('continua a mesma ao trocar de aba', async () => {
+    const user = openTab('classificacao', { seasons })
+    serve(answers)
+    await screen.findByRole('combobox', { name: 'Temporada' })
+    await choose(user, 'Temporada', '2026/2')
+    for (const tab of ['Histórico', 'Duplas e rodízio', 'Jogos']) await user.click(screen.getByRole('tab', { name: tab }))
+    expect(await screen.findByText('Davi')).toBeInTheDocument()
+    expect(season()).toHaveTextContent('2026/2')
+    await user.click(screen.getByRole('tab', { name: 'Histórico' }))
+    expect(season()).toHaveTextContent('2026/2')
   })
 })

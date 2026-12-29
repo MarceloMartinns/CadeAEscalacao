@@ -1,4 +1,5 @@
 using CadeAEscalacao.Domain.Common;
+using CadeAEscalacao.Domain.People;
 
 namespace CadeAEscalacao.Domain.Clubs;
 
@@ -35,7 +36,18 @@ public sealed class ClubMember
     /// <summary>Vale em todos os campeonatos individuais do clube.</summary>
     public PlayerKind Kind { get; internal set; } = PlayerKind.OccasionalSubstitute;
 
-    public List<Position> Positions { get; internal set; } = [];
+    /// <summary>Marcadas pela diretoria. As que a própria pessoa escolhe no cadastro vêm antes: veja <see cref="PositionsOf"/>.</summary>
+    public List<SportPosition> Positions { get; internal set; } = [];
+
+    /// <summary>Onde a pessoa joga em cada modalidade: o que ela escolheu ou, sem escolha naquela modalidade, o que a diretoria marcou.</summary>
+    public IReadOnlyList<SportPosition> PositionsOf(Person person, IEnumerable<Modality> modalities) =>
+    [
+        .. modalities.SelectMany(modality =>
+        {
+            var own = person.Positions.Where(p => p.Modality == modality).ToList();
+            return own.Count > 0 ? own : Positions.Where(p => p.Modality == modality);
+        }),
+    ];
 
     /// <summary>Nota de 1 a 5 dada pela diretoria. Só ela vê.</summary>
     public int? Rating { get; internal set; }
@@ -56,7 +68,7 @@ public sealed class FormerMember
 
     public PlayerKind Kind { get; private init; }
 
-    public List<Position> Positions { get; internal init; } = [];
+    public List<SportPosition> Positions { get; internal init; } = [];
 
     public int? Rating { get; internal init; }
 }
@@ -161,9 +173,6 @@ public sealed class Club : AggregateRoot
 
     public IReadOnlyList<FormerMember> FormerMembers => _formerMembers;
 
-    /// <summary>Posições das modalidades que o clube joga.</summary>
-    public IReadOnlyList<Position> AvailablePositions => [.. Modalities.SelectMany(m => ModalityRules.For(m).Positions).Distinct()];
-
     public IReadOnlyList<ClubSkill> Skills => _skills;
 
     public IReadOnlyList<JoinRequest> JoinRequests => _joinRequests;
@@ -208,11 +217,13 @@ public sealed class Club : AggregateRoot
         Modalities = [.. profile.Modalities.Distinct().Order()];
         IsPublic = profile.IsPublic;
         // Posição de uma modalidade que o clube deixou de jogar não vale mais.
-        foreach (var member in _members.Where(m => m.Positions.Except(AvailablePositions).Any()))
+        foreach (var member in _members.Where(m => m.Positions.Exists(p => !Modalities.Contains(p.Modality))))
         {
-            member.Positions = [.. member.Positions.Intersect(AvailablePositions)];
+            member.Positions = PlayedHere(member.Positions);
         }
     }
+
+    private List<SportPosition> PlayedHere(IEnumerable<SportPosition> positions) => [.. positions.Where(p => Modalities.Contains(p.Modality))];
 
     public void SetSection(ClubSection section, bool enabled)
     {
@@ -253,7 +264,7 @@ public sealed class Club : AggregateRoot
         var member = new ClubMember(personId, ClubRole.Member);
         if (_formerMembers.Find(f => f.PersonId == personId) is { } former)
         {
-            (member.Kind, member.Positions, member.Rating) = (former.Kind, [.. former.Positions.Intersect(AvailablePositions)], former.Rating);
+            (member.Kind, member.Positions, member.Rating) = (former.Kind, PlayedHere(former.Positions), former.Rating);
             _formerMembers.Remove(former);
         }
 
@@ -262,17 +273,18 @@ public sealed class Club : AggregateRoot
         _invitations.RemoveAll(i => i.PersonId == personId);
     }
 
-    public void UpdateMember(Guid personId, PlayerKind kind, IReadOnlyList<Position> positions, int? rating)
+    /// <param name="positions">Nulo mantém as que estão: quem tem conta escolhe as próprias no cadastro.</param>
+    public void UpdateMember(Guid personId, PlayerKind kind, IReadOnlyList<SportPosition>? positions, int? rating)
     {
         var member = GetMember(personId);
         Guard.Ensure(Enum.IsDefined(kind), "Tipo de jogador inválido.");
-        Guard.Ensure(positions.All(AvailablePositions.Contains), "Há posição que não existe nas modalidades do clube.");
+        var chosen = positions is null ? member.Positions : SportPosition.Validate(positions, Modalities);
         if (rating is { } value)
         {
             Guard.InRange(value, 1, 5, "Nota");
         }
 
-        (member.Kind, member.Positions, member.Rating) = (kind, [.. positions.Distinct()], rating);
+        (member.Kind, member.Positions, member.Rating) = (kind, chosen, rating);
     }
 
     /// <summary>Define todos os mensalistas de uma vez. Quem deixa de ser vira suplente esporádico; os outros suplentes ficam como estão.</summary>

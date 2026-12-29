@@ -16,6 +16,7 @@ import { teamsOf } from '../../lib/teams'
 import type { ChampionshipTabProps } from './ChampionshipPage'
 import { GameDateDrawer, GameDateField, isInSeason } from './GameDate'
 import { GameVotingDrawer } from './GameVotingDrawer'
+import { useSeasonFilter } from './useSeasonFilter'
 
 const WEEK = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 
@@ -31,6 +32,7 @@ export function GamesTab({ championship }: ChampionshipTabProps) {
   const navigate = useNavigate()
   const games = useGet<GameDaySummary[]>(`/api/championships/${championship.id}/game-days`)
   const { run, pending } = useAction()
+  const { includes, filter } = useSeasonFilter(championship)
   const teams = teamsOf(championship.settings)
   const [opening, setOpening] = useState(false)
   const [voting, setVoting] = useState<GameDaySummary | null>(null)
@@ -63,9 +65,17 @@ export function GamesTab({ championship }: ChampionshipTabProps) {
   const manageColumn: DataTableColumn<GameDaySummary> = { id: 'manage', header: 'Ações', align: 'right', width: 100, searchable: false, sortable: false, render: manageButtons }
 
   return (
-    <Section title="Jogos" icon="calendar" actions={championship.isBoard && <Button disabled={regulars.length === 0} onClick={() => setOpening(true)}>Abrir lista de jogo</Button>}>
+    <Section title="Jogos" icon="calendar" actions={(
+      <>
+        {filter}
+        {championship.isBoard && <Button disabled={regulars.length === 0} onClick={() => setOpening(true)}>Abrir lista de jogo</Button>}
+      </>
+    )}>
       <Async query={games}>
-        {(list) => list.length === 0 ? <EmptyState icon={<TemplateIcon name="calendar" size="inherit" />} message="Nenhum jogo ainda" description={championship.isBoard && regulars.length === 0 ? 'Defina os mensalistas na aba Membros do clube antes de abrir a primeira lista.' : undefined} /> : (
+        {(all) => {
+          const list = all.filter((game) => includes(game.date))
+          if (list.length === 0 && all.length > 0) return <EmptyState icon={<TemplateIcon name="calendar" size="inherit" />} message="Nenhum jogo nesta temporada" description="Escolha outra temporada ou “Todos os jogos”." />
+          return list.length === 0 ? <EmptyState icon={<TemplateIcon name="calendar" size="inherit" />} message="Nenhum jogo ainda" description={championship.isBoard && regulars.length === 0 ? 'Defina os mensalistas na aba Membros do clube antes de abrir a primeira lista.' : undefined} /> : (
           <DataTable
             rows={list}
             getRowId={(game) => game.id}
@@ -98,7 +108,8 @@ export function GamesTab({ championship }: ChampionshipTabProps) {
               ...(championship.isBoard && !isNarrow ? [manageColumn] : []),
             ]}
           />
-        )}
+          )
+        }}
       </Async>
       {voting && <GameVotingDrawer game={voting} teams={teams} scope={{ clubId: championship.clubId, championshipId: championship.id, seasonId: seasonIdOn(voting.date, championship) }} onClose={() => setVoting(null)} />}
       {moving && <GameDateDrawer game={moving} seasons={championship.seasons} onClose={() => setMoving(null)} />}

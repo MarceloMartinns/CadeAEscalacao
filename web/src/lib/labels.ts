@@ -1,6 +1,6 @@
 import type { SelectOption } from '@tessera-ts/assets'
 import type {
-  ClubRole, DayOfWeek, FriendlyStatus, GameDayStatus, Laterality, Modality, NotificationKind, PlayerKind, Position,
+  ClubRole, DayOfWeek, FriendlyStatus, GameDayStatus, Laterality, Modality, NotificationKind, PlayerKind,
   SubstituteOrder, TournamentFormat, TournamentKind, TournamentRole, TournamentStatus,
 } from '../api/types'
 
@@ -58,12 +58,6 @@ export const friendlyStatusLabel: Record<FriendlyStatus, string> = {
 /** Quantos vão: "8 de 14 vagas" ou, com a lista livre, "8 confirmados". */
 export const spotsText = (going: number, max: number | null) =>
   max !== null ? `${going} de ${max} vagas` : going === 0 ? 'Ninguém na lista' : `${going} ${going === 1 ? 'confirmado' : 'confirmados'}`
-export const positionLabel: Record<Position, string> = {
-  Goalkeeper: 'Goleiro', CenterBack: 'Zagueiro', FullBack: 'Lateral', DefensiveMidfielder: 'Volante', Midfielder: 'Meia',
-  Winger: 'Ponta', Forward: 'Atacante', Fixo: 'Fixo', Ala: 'Ala', Pivo: 'Pivô',
-  Setter: 'Levantador', OutsideHitter: 'Ponteiro', Opposite: 'Oposto', MiddleBlocker: 'Central', Libero: 'Líbero',
-  PointGuard: 'Armador', ShootingGuard: 'Ala-armador', SmallForward: 'Ala', PowerForward: 'Ala-pivô', Center: 'Pivô',
-}
 
 /** Opções de `Select` a partir de um mapa de rótulos. */
 export const optionsOf = (labels: Record<string, string>): SelectOption[] =>

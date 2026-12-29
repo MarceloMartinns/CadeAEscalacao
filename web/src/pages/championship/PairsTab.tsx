@@ -7,19 +7,19 @@ import type { ChampionshipPlayer } from '../../api/types'
 import { FormDrawer } from '../../components/SideDrawer'
 import { PlayerButton } from '../../components/PlayerProfile'
 import { Columns, Row, Rows, Section } from '../../components/Section'
-import { positionLabel } from '../../lib/labels'
+import { positionCodes, sharePosition } from '../../lib/positions'
 import type { ChampionshipTabProps } from './ChampionshipPage'
 
 const describe = (player: ChampionshipPlayer) => [
   player.person.name,
-  player.positions.map((p) => positionLabel[p]).join('/'),
+  positionCodes(player.positions),
   player.rating === null ? '' : `nota ${player.rating}`,
 ].filter(Boolean).join(' · ')
 
 /** Quanto menor, mais parecidos: diferença de nota, com desconto por posição em comum. */
 function distance(a: ChampionshipPlayer, b: ChampionshipPlayer) {
   const rating = a.rating === null || b.rating === null ? 2.5 : Math.abs(a.rating - b.rating)
-  return rating - (a.positions.some((p) => b.positions.includes(p)) ? 1.5 : 0)
+  return rating - (sharePosition(a.positions, b.positions) ? 1.5 : 0)
 }
 
 export function PairsTab({ championship }: ChampionshipTabProps) {

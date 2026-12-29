@@ -20,7 +20,7 @@ export const me: Me = {
   photoUrl: null,
   profile: {
     firstName: 'Ana', lastName: 'Teste', nickname: 'Ana', weightKg: 60, heightCm: 170, birthDate: '1990-05-20',
-    preferredFoot: 'Right', preferredHand: 'Left', modalities: ['Futsal'],
+    preferredFoot: 'Right', preferredHand: 'Left', modalities: ['Futsal'], positions: [],
   },
 }
 
@@ -42,10 +42,10 @@ export const clubSummary = (role: ClubRole = 'President', profile = clubProfile(
 export const member = (who: Person, change: Partial<ClubMember> = {}): ClubMember => ({ person: who, role: 'Member', kind: 'Regular', positions: [], rating: null, ...change })
 
 export const clubDetails = (role: ClubRole = 'President', profile = clubProfile()): ClubDetails => ({
-  id: 'c1', profile, contact: { pixKey: null, contact: null, isContactHidden: false }, crestUrl: null, myId: ana.id, myRole: role, skills: [], joinRequests: [], invitations: [], hiddenSections: [], members: [member(ana, { role })], availablePositions: ['Goalkeeper', 'Ala', 'Setter'],
+  id: 'c1', profile, contact: { pixKey: null, contact: null, isContactHidden: false }, crestUrl: null, myId: ana.id, myRole: role, skills: [], joinRequests: [], invitations: [], hiddenSections: [], members: [member(ana, { role })],
 })
 
-const player = (who: Person): ChampionshipPlayer => ({ person: who, kind: 'Regular', positions: ['Ala'], rating: null, partnerId: null })
+const player = (who: Person): ChampionshipPlayer => ({ person: who, kind: 'Regular', positions: [{ modality: 'Futsal', position: 'RightAla' }], rating: null, partnerId: null })
 
 export const championship = (change: Partial<ChampionshipDetails> = {}): ChampionshipDetails => ({
   id: 'k1', clubId: 'c1', clubName: 'Clube Aurora', isBoard: true, isPresident: true, myId: ana.id,
@@ -65,7 +65,7 @@ export const gameSummary = (change: Partial<GameDaySummary> = {}): GameDaySummar
 })
 
 export const gameEntry = (who: Person, change: Partial<GameEntry> = {}): GameEntry => ({
-  id: `e-${who.name.toLowerCase()}`, person: who, kind: 'Regular', side: null, recentGames: 0, positions: ['Ala'], rating: null, goals: 0, ...change,
+  id: `e-${who.name.toLowerCase()}`, person: who, kind: 'Regular', side: null, recentGames: 0, positions: [{ modality: 'Futsal', position: 'RightAla' }], rating: null, goals: 0, ...change,
 })
 
 /** Lista aberta com Ana de professora, Bia de dupla e mais três; quem vê é a diretoria. */
@@ -79,7 +79,7 @@ export const gameDay = (change: Partial<GameDayDetails> = {}, permissions: Parti
 
 /** Ficha na temporada. Sem `change`, é de quem não tem cadastro nem votos. */
 export const playerProfile = (who: Person, change: Partial<PlayerProfile> = {}): PlayerProfile => ({
-  person: who, kind: 'Regular', positions: ['Ala'], age: null, weightKg: null, heightCm: null, preferredFoot: null, preferredHand: null, seasonAverage: null, ratedGames: 0, ...change,
+  person: who, kind: 'Regular', positions: [{ modality: 'Futsal', position: 'RightAla' }], age: null, weightKg: null, heightCm: null, preferredFoot: null, preferredHand: null, seasonAverage: null, ratedGames: 0, ...change,
 })
 
 /** Amistoso aberto pelo clube, com vaga livre e ninguém na lista; quem vê é a diretoria. */

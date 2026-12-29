@@ -41,7 +41,7 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         var client = new ApiClient(CreateClient());
         await client.PostAsync("/api/auth/register", new { email = $"{nickname.ToLowerInvariant()}@example.com", password = "senha-de-teste" });
         await client.PutAsync("/api/me", new ProfileRequest(
-            nickname, "Teste", nickname, 75, 178, new DateOnly(1990, 5, 20), Laterality.Right, Laterality.Both, [Modality.Futsal]));
+            nickname, "Teste", nickname, 75, 178, new DateOnly(1990, 5, 20), Laterality.Right, Laterality.Both, [Modality.Futsal], []));
         return client;
     }
 

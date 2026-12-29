@@ -4,7 +4,8 @@ import { Avatar, RadarChart, Typography } from '@tessera-ts/assets'
 import { AttributeList, DescriptionList } from '@tessera-ts/templates'
 import type { ReactNode } from 'react'
 import type { PersonSkills, PlayerProfile, SeasonProfiles, Skill } from '../api/types'
-import { kindLabel, lateralityLabel, positionLabel } from '../lib/labels'
+import { kindLabel, lateralityLabel } from '../lib/labels'
+import { PositionPills } from './Positions'
 
 const MAX_SCORE = 5
 /** Nomes longos encolheriam o desenho; o nome inteiro está na lista embaixo. */
@@ -55,7 +56,6 @@ function Average({ label, value }: { label: string; value: number | null }) {
 export function SkillProfile({ name, photoUrl, season, player, skills, ratings, children }: SkillProfileProps) {
   const averages = skills.map((skill) => ({ label: skill.name, value: ratings?.find((r) => r.skillId === skill.id)?.average ?? null }))
   const overall = overallOf(ratings)
-  const details = [player?.kind && kindLabel[player.kind], player?.positions.map((p) => positionLabel[p]).join(', ')].filter(Boolean).join(' · ')
 
   return (
     <Stack sx={{ gap: 2 }}>
@@ -63,11 +63,12 @@ export function SkillProfile({ name, photoUrl, season, player, skills, ratings, 
         <Avatar name={name} src={photoUrl ?? undefined} size={52} decorative />
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography component="h3" fontSize={18} fontWeight={700}>{name}</Typography>
-          {details && <Typography component="div" fontSize={14} textColor="text.secondary">{details}</Typography>}
+          {player?.kind && <Typography component="div" fontSize={14} textColor="text.secondary">{kindLabel[player.kind]}</Typography>}
         </Box>
         <Average label="média geral" value={overall} />
         <Average label="média temporada" value={player?.seasonAverage ?? null} />
       </Stack>
+      {player && player.positions.length > 0 && <PositionPills positions={player.positions} />}
       {player?.person.hasAccount
         ? <DescriptionList columns={3} gap={10} fontSize={14} items={physicalItems(player, season.usesFeet)} />
         : <Typography fontSize={14} textColor="text.secondary">Sem cadastro no sistema: idade, altura, peso, pé e mão aparecem quando a pessoa criar a conta.</Typography>}

@@ -114,10 +114,15 @@ export function Page({ title, clubId, children, ...hero }: PageProps) {
   )
 }
 
-/** Abas guardadas no endereço (`?aba=`), para o botão voltar e os links funcionarem. */
+/** Abas guardadas no endereço (`?aba=`), para o botão voltar e os links funcionarem. O resto do endereço, como a temporada, continua. */
 export function PageTabs({ label, tabs }: { label: string; tabs: { value: string; label: string; content: ReactNode }[] }) {
   const [params, setParams] = useSearchParams()
   const current = tabs.find((tab) => tab.value === params.get('aba')) ?? tabs[0]
+  const open = (value: string) => setParams((previous) => {
+    const next = new URLSearchParams(previous)
+    next.set('aba', value)
+    return next
+  }, { replace: true })
   return (
     <>
       <Card padding={6} borderRadius={16}>
@@ -125,7 +130,7 @@ export function PageTabs({ label, tabs }: { label: string; tabs: { value: string
           aria-label={label}
           items={tabs.map((tab) => ({ value: tab.value, label: tab.label, panelId: 'painel' }))}
           value={current.value}
-          onChange={(value) => setParams({ aba: value }, { replace: true })}
+          onChange={open}
         />
       </Card>
       <Box id="painel" role="tabpanel" sx={{ pt: 2.5 }}>{current.content}</Box>

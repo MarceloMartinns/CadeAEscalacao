@@ -40,9 +40,10 @@ public sealed class ClubRequestValidator : AbstractValidator<ClubRequest>
 public sealed record ClubSummary(Guid Id, ClubRequest Profile, string? CrestUrl, int MemberCount, ClubRole? MyRole, bool HasPendingRequest);
 
 /// <param name="Rating">Nota da diretoria. Nula para quem não é da diretoria.</param>
-public sealed record ClubMemberDto(PersonDto Person, ClubRole Role, PlayerKind Kind, IReadOnlyList<Position> Positions, int? Rating);
+public sealed record ClubMemberDto(PersonDto Person, ClubRole Role, PlayerKind Kind, IReadOnlyList<SportPosition> Positions, int? Rating);
 
-public sealed record MemberRequest(PlayerKind Kind, IReadOnlyList<Position> Positions, int? Rating);
+/// <param name="Positions">Só para quem não tem conta. Nulo para os outros, que escolhem as próprias no cadastro.</param>
+public sealed record MemberRequest(PlayerKind Kind, IReadOnlyList<SportPosition>? Positions, int? Rating);
 
 public sealed record JoinRequestDto(Guid Id, PersonDto Person);
 
@@ -61,7 +62,6 @@ public sealed record ClubDetails(
     Guid MyId,
     ClubRole MyRole,
     IReadOnlyList<ClubMemberDto> Members,
-    IReadOnlyList<Position> AvailablePositions,
     IReadOnlyList<SkillDto> Skills,
     IReadOnlyList<JoinRequestDto> JoinRequests,
     IReadOnlyList<ClubInvitationDto> Invitations,
@@ -102,15 +102,16 @@ public sealed class ClubService(
         var (club, me) = await access.MemberAsync(clubId, ct);
         var requests = club.IsBoard(me) ? club.JoinRequests : [];
         var invitations = club.IsBoard(me) ? club.Invitations : [];
-        var names = await people.NamesAsync(
-            club.Members.Select(m => m.PersonId).Concat(requests.Select(r => r.PersonId)).Concat(invitations.Select(i => i.PersonId)), images, ct);
+        var persons = await people.ByIdAsync(
+            club.Members.Select(m => m.PersonId).Concat(requests.Select(r => r.PersonId)).Concat(invitations.Select(i => i.PersonId)), ct);
+        PersonDto Dto(Guid personId) => PersonDto.From(persons[personId], images);
         return new ClubDetails(
             club.Id, ClubRequest.From(club), club.ContactFor(me), CrestUrl(club), me, club.RoleOf(me)!.Value,
-            [.. club.Members.Select(m => new ClubMemberDto(names[m.PersonId], m.Role, m.Kind, m.Positions, club.IsBoard(me) ? m.Rating : null)).OrderByDescending(m => m.Role).ThenBy(m => m.Person.Name)],
-            club.AvailablePositions,
+            [.. club.Members.Select(m => new ClubMemberDto(
+                Dto(m.PersonId), m.Role, m.Kind, m.PositionsOf(persons[m.PersonId], club.Modalities), club.IsBoard(me) ? m.Rating : null)).OrderByDescending(m => m.Role).ThenBy(m => m.Person.Name)],
             [.. club.Skills.Select(s => new SkillDto(s.Id, s.Name))],
-            [.. requests.Select(r => new JoinRequestDto(r.Id, names[r.PersonId]))],
-            [.. invitations.Select(i => new ClubInvitationDto(i.Id, names[i.PersonId])).OrderBy(i => i.Person.Name)],
+            [.. requests.Select(r => new JoinRequestDto(r.Id, Dto(r.PersonId)))],
+            [.. invitations.Select(i => new ClubInvitationDto(i.Id, Dto(i.PersonId))).OrderBy(i => i.Person.Name)],
             club.HiddenSections);
     }
 
@@ -257,9 +258,17 @@ public sealed class ClubService(
         await unitOfWork.SaveAsync(ct);
     }
 
-    /// <summary>Muda o tipo, as posições e a nota. Vale em todos os campeonatos individuais do clube.</summary>
-    public Task UpdateMemberAsync(Guid clubId, Guid personId, MemberRequest request, CancellationToken ct) =>
-        ManagePlayersAsync(clubId, club => club.UpdateMember(personId, request.Kind, request.Positions, request.Rating), ct);
+    /// <summary>Muda o tipo, a nota e, de quem não tem conta, as posições. Vale em todos os campeonatos individuais do clube.</summary>
+    public async Task UpdateMemberAsync(Guid clubId, Guid personId, MemberRequest request, CancellationToken ct)
+    {
+        await access.BoardAsync(clubId, ct);
+        if (request.Positions is not null && (await people.GetAsync(personId, ct)).HasAccount)
+        {
+            throw new DomainException("Quem tem conta escolhe as próprias posições no cadastro.");
+        }
+
+        await ManagePlayersAsync(clubId, club => club.UpdateMember(personId, request.Kind, request.Positions, request.Rating), ct);
+    }
 
     public Task SetRegularsAsync(Guid clubId, IReadOnlyCollection<Guid> personIds, CancellationToken ct) =>
         ManagePlayersAsync(clubId, club => club.SetRegulars(personIds), ct);

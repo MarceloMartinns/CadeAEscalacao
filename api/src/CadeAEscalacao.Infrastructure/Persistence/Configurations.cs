@@ -79,6 +79,23 @@ internal static class EnumList<T>
         (a, b) => a!.SequenceEqual(b!), list => list.Aggregate(0, (hash, p) => HashCode.Combine(hash, p)), list => list.ToList());
 }
 
+/// <summary>Posições por modalidade numa coluna de texto: "Futsal:Goalkeeper,Football11:CenterBack".</summary>
+internal static class SportPositionList
+{
+    public static readonly ValueConverter<List<SportPosition>, string> Converter = new(
+        list => string.Join(',', list.Select(p => $"{p.Modality}:{p.Position}")),
+        text => text.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(Parse).ToList());
+
+    public static readonly ValueComparer<List<SportPosition>> Comparer = new(
+        (a, b) => a!.SequenceEqual(b!), list => list.Aggregate(0, (hash, p) => HashCode.Combine(hash, p)), list => list.ToList());
+
+    private static SportPosition Parse(string text)
+    {
+        var parts = text.Split(':');
+        return new(Enum.Parse<Modality>(parts[0]), Enum.Parse<Position>(parts[1]));
+    }
+}
+
 internal sealed class PersonConfiguration : IEntityTypeConfiguration<Person>
 {
     public void Configure(EntityTypeBuilder<Person> builder)
@@ -87,6 +104,7 @@ internal sealed class PersonConfiguration : IEntityTypeConfiguration<Person>
         builder.Ignore(p => p.HasAccount);
         builder.Ignore(p => p.HasProfile);
         builder.Property(p => p.Modalities).HasConversion(EnumList<Modality>.Converter, EnumList<Modality>.Comparer).HasDefaultValue(new List<Modality>());
+        builder.Property(p => p.Positions).HasConversion(SportPositionList.Converter, SportPositionList.Comparer).HasDefaultValue(new List<SportPosition>());
         builder.Property(p => p.MutedNotifications)
             .HasConversion(EnumList<NotificationKind>.Converter, EnumList<NotificationKind>.Comparer).HasDefaultValue(new List<NotificationKind>());
         builder.Property(p => p.WeightKg).HasPrecision(5, 2);
@@ -115,19 +133,18 @@ internal sealed class ClubConfiguration : IEntityTypeConfiguration<Club>
     {
         builder.IsAggregate("clubs");
         builder.Ignore(c => c.PresidentId);
-        builder.Ignore(c => c.AvailablePositions);
         builder.Property(c => c.Modalities).HasConversion(EnumList<Modality>.Converter, EnumList<Modality>.Comparer);
         builder.Property(c => c.HiddenSections)
             .HasConversion(EnumList<ClubSection>.Converter, EnumList<ClubSection>.Comparer).HasDefaultValue(new List<ClubSection>());
         builder.HasParts(c => c.Members, "club_members", "ClubId", m =>
         {
-            m.Property(x => x.Positions).HasConversion(EnumList<Position>.Converter, EnumList<Position>.Comparer);
+            m.Property(x => x.Positions).HasConversion(SportPositionList.Converter, SportPositionList.Comparer);
             m.HasIndex("ClubId", nameof(ClubMember.PersonId)).IsUnique();
             m.RefersToPerson(nameof(ClubMember.PersonId));
         });
         builder.HasParts(c => c.FormerMembers, "club_former_members", "ClubId", m =>
         {
-            m.Property(x => x.Positions).HasConversion(EnumList<Position>.Converter, EnumList<Position>.Comparer);
+            m.Property(x => x.Positions).HasConversion(SportPositionList.Converter, SportPositionList.Comparer);
             m.HasIndex("ClubId", nameof(FormerMember.PersonId)).IsUnique();
             m.RefersToPerson(nameof(FormerMember.PersonId));
         });

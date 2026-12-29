@@ -15,10 +15,11 @@ public sealed record ProfileRequest(
     DateOnly BirthDate,
     Laterality PreferredFoot,
     Laterality PreferredHand,
-    IReadOnlyList<Modality> Modalities)
+    IReadOnlyList<Modality> Modalities,
+    IReadOnlyList<SportPosition> Positions)
 {
     public PersonProfile ToDomain() =>
-        new(FirstName, LastName, Nickname, WeightKg, HeightCm, BirthDate, PreferredFoot, PreferredHand, Modalities);
+        new(FirstName, LastName, Nickname, WeightKg, HeightCm, BirthDate, PreferredFoot, PreferredHand, Modalities, Positions);
 }
 
 /// <summary>Dados da própria pessoa. <see cref="Profile"/> é nulo enquanto o cadastro não está completo.</summary>
@@ -37,6 +38,7 @@ public sealed class ProfileRequestValidator : AbstractValidator<ProfileRequest>
         RuleFor(r => r.PreferredHand).IsInEnum();
         RuleFor(r => r.Modalities).NotEmpty().WithMessage("Escolha pelo menos uma modalidade.");
         RuleForEach(r => r.Modalities).IsInEnum();
+        RuleFor(r => r.Positions).NotNull();
     }
 }
 
@@ -90,5 +92,5 @@ public sealed class ProfileService(ICurrentUser user, IPersonRepository people, 
 
     private MeResponse ToResponse(Person? person) => new(user.Email, person?.Id, person?.PhotoPath is { } path ? images.UrlOf(path) : null, person is not { HasProfile: true } ? null : new ProfileRequest(
         person.FirstName!, person.LastName!, person.Nickname, person.WeightKg!.Value, person.HeightCm!.Value,
-        person.BirthDate!.Value, person.PreferredFoot!.Value, person.PreferredHand!.Value, person.Modalities));
+        person.BirthDate!.Value, person.PreferredFoot!.Value, person.PreferredHand!.Value, person.Modalities, person.Positions));
 }

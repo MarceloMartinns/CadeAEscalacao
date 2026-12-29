@@ -7,6 +7,7 @@ import type { Laterality, Me, Modality } from '../api/types'
 import { Async } from '../components/Async'
 import { ImageField } from '../components/ImageField'
 import { Page } from '../components/Page'
+import { PositionPicker } from '../components/Positions'
 import { PushSettings } from '../components/PushSettings'
 import { parseDate, toIsoDate } from '../lib/format'
 import { saveImage, shownImage, type ImageChange } from '../lib/image'
@@ -35,6 +36,7 @@ export function ProfileForm({ me }: { me: Me }) {
     preferredFoot: me.profile?.preferredFoot ?? null,
     preferredHand: me.profile?.preferredHand ?? null,
     modalities: me.profile?.modalities ?? [],
+    positions: me.profile?.positions ?? [],
   })
   const [photo, setPhoto] = useState<ImageChange>()
   const set = (change: Partial<typeof form>) => setForm((current) => ({ ...current, ...change }))
@@ -47,7 +49,7 @@ export function ProfileForm({ me }: { me: Me }) {
         event.preventDefault()
         if (!birthDate) return
         void run(async () => {
-          await api.put('/api/me', { ...form, nickname: form.nickname.trim() || null, birthDate: toIsoDate(birthDate) })
+          await api.put('/api/me', { ...form, positions: form.positions.filter((p) => form.modalities.includes(p.modality)), nickname: form.nickname.trim() || null, birthDate: toIsoDate(birthDate) })
           await saveImage('/api/me/photo', photo)
         }, 'Cadastro salvo.').then((ok) => ok && setPhoto(undefined))
       }}
@@ -76,8 +78,15 @@ export function ProfileForm({ me }: { me: Me }) {
           <NumberField label="Peso" unit="kg" required min={20} max={300} decimals={1} value={form.weightKg} onChange={(weightKg) => set({ weightKg })} />
           <NumberField label="Altura" unit="cm" required min={80} max={250} value={form.heightCm} onChange={(heightCm) => set({ heightCm })} />
           <Box sx={{ gridColumn: '1 / -1' }}>
-            <Select label="Modalidades que quer jogar" required multiple options={optionsOf(modalityLabel)} value={form.modalities} onChange={(value) => set({ modalities: value as Modality[] })} helperText="Escolha uma ou mais." />
+            <Select label="Modalidades que quer jogar" required multiple options={optionsOf(modalityLabel)} value={form.modalities} onChange={(value) => set({ modalities: value as Modality[] })} helperText="Escolha uma ou mais. Cada uma vira uma aba com as posições dela." />
           </Box>
+          {form.modalities.length > 0 && (
+            <Box component="section" sx={{ gridColumn: '1 / -1' }}>
+              <Typography component="h2" fontSize={16} fontWeight={700}>Suas posições</Typography>
+              <Box sx={{ mb: 1.5 }}><Typography fontSize={14} textColor="text.secondary">Opcional. Marque onde você joga em cada esporte. Vale em todos os seus clubes; sem marcar, valem as que a diretoria definiu.</Typography></Box>
+              <PositionPicker modalities={form.modalities} value={form.positions} onChange={(positions) => set({ positions })} />
+            </Box>
+          )}
           <RadioGroup label="Pé preferido" required options={optionsOf(lateralityLabel)} value={form.preferredFoot} onChange={(value) => set({ preferredFoot: value as Laterality })} />
           <RadioGroup label="Mão preferida" required options={optionsOf(lateralityLabel)} value={form.preferredHand} onChange={(value) => set({ preferredHand: value as Laterality })} />
         </Box>

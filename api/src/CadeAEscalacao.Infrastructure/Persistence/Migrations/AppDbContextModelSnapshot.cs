@@ -780,6 +780,13 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("photo_path");
 
+                    b.Property<string>("Positions")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("positions");
+
                     b.Property<string>("PreferredFoot")
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")

@@ -9,6 +9,13 @@ export const outcomeColor = {
   loss: { backgroundColor: '#FDE2E7', textColor: '#7F1D2D' },
 }
 
+/** Cor de cada setor nas siglas das posições. Todas com contraste AA. */
+export const lineColor = {
+  defense: { backgroundColor: '#BAE6FD', textColor: '#0C4A6E' },
+  midfield: { backgroundColor: '#15803D', textColor: '#FFFFFF' },
+  attack: { backgroundColor: '#B91C1C', textColor: '#FFFFFF' },
+} as const
+
 /** Ouro, prata e bronze do pódio, na ordem dos lugares. O texto do cartão tem contraste AA em todo o degradê. */
 export const medalColors = [
   { from: '#FBE58F', to: '#E9B93A', border: '#C9971C', text: '#3D2C00' },

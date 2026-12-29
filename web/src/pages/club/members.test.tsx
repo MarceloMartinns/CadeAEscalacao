@@ -9,13 +9,13 @@ const skill = { id: 's-passe', name: 'Passe' }
 const votes: PersonSkills[] = [ana, bia, caio].map((person) => ({ person, skills: [{ skillId: skill.id, average: person === bia ? 4 : null, votes: 1, myScore: null }] }))
 
 /** Clube com Ana, a Bia mensalista com nota e o Caio suplente. Quem vê é a Ana. */
-function openMembers(role: ClubRole = 'President') {
+function openMembers(role: ClubRole = 'President', hasAccount = true) {
   signIn(role)
   const rating = role === 'Member' ? null : 3
   serve({
     'GET /api/clubs/c1': {
       ...clubDetails(role), skills: [skill],
-      members: [member(ana, { role }), member(bia, { positions: ['Ala'], rating }), member(caio, { kind: 'OccasionalSubstitute' })],
+      members: [member(ana, { role }), member({ ...bia, hasAccount }, { positions: [{ modality: 'Futsal', position: 'RightAla' }], rating }), member(caio, { kind: 'OccasionalSubstitute' })],
     },
     'GET /api/clubs/c1/votes': votes,
     'GET /api/clubs/c1/profiles': { seasonName: null, usesFeet: true, hiddenGames: 0, players: [playerProfile(bia, { age: 30 })] },
@@ -30,7 +30,7 @@ describe('membros do clube', () => {
     const user = openMembers()
     await user.click(await screen.findByRole('button', { name: 'Ver a ficha de Bia' }))
     expect(await screen.findByText('30 anos')).toBeInTheDocument()
-    expect(screen.getByText('Mensalista · Ala')).toBeInTheDocument()
+    expect(screen.getByLabelText('Ala Direito')).toHaveTextContent('ALA D')
     const row = within(screen.getByRole('row', { name: /Caio/ }))
     expect(row.getByText('Suplente esporádico')).toBeInTheDocument()
   })
@@ -51,17 +51,32 @@ describe('membros do clube', () => {
     expect(screen.getByRole('heading', { name: 'Suplentes (3)' })).toBeInTheDocument()
   })
 
-  it('a diretoria muda o tipo, as posições e mantém a nota', async () => {
-    const user = openMembers()
+  it('a diretoria muda o tipo e, de quem não tem conta, as posições de cada esporte', async () => {
+    const user = openMembers('President', false)
     await user.click(await screen.findByRole('button', { name: 'Ver a ficha de Bia' }))
     await user.click(await screen.findByRole('button', { name: 'Editar Bia' }))
     await screen.findByRole('dialog', { name: 'Editar Bia' })
     await choose(user, /^Tipo/, 'Suplente fixo')
-    await choose(user, /Posições/, 'Goleiro')
+    await user.click(screen.getByRole('checkbox', { name: 'GOL, Goleiro' }))
+    await user.click(screen.getByRole('tab', { name: 'Vôlei' }))
+    await user.click(screen.getByText('Líbero'))
     await user.click(button('Salvar'))
     await waitFor(() => expect(writes()).toEqual([
-      { method: 'PUT', url: '/api/clubs/c1/members/p-bia', body: { kind: 'FixedSubstitute', positions: ['Ala', 'Goalkeeper'], rating: 3 } },
+      { method: 'PUT', url: '/api/clubs/c1/members/p-bia', body: { kind: 'FixedSubstitute', rating: 3, positions: [
+        { modality: 'Futsal', position: 'RightAla' }, { modality: 'Futsal', position: 'Goalkeeper' }, { modality: 'Volleyball', position: 'Libero' },
+      ] } },
     ]))
+  })
+
+  it('quem tem conta escolhe as próprias posições, e a diretoria só vê', async () => {
+    const user = openMembers()
+    await user.click(await screen.findByRole('button', { name: 'Ver a ficha de Bia' }))
+    await user.click(await screen.findByRole('button', { name: 'Editar Bia' }))
+    const drawer = within(await screen.findByRole('dialog', { name: 'Editar Bia' }))
+    expect(drawer.getByLabelText('Ala Direito')).toBeInTheDocument()
+    expect(drawer.queryByRole('checkbox')).not.toBeInTheDocument()
+    await user.click(button('Salvar'))
+    await waitFor(() => expect(writes()).toEqual([{ method: 'PUT', url: '/api/clubs/c1/members/p-bia', body: { kind: 'Regular', positions: null, rating: 3 } }]))
   })
 
   it('define todos os mensalistas de uma vez, a partir dos atuais', async () => {

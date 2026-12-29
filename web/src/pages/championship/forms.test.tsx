@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import type { Me } from '../../api/types'
@@ -88,6 +88,30 @@ describe('cadastro', () => {
 
     await screen.findByText('Cadastro salvo.')
     expect(writes()).toEqual([{ method: 'PUT', url: '/api/me', body: { ...me.profile, nickname: null, preferredFoot: 'Both', preferredHand: 'Both' } }])
+  })
+
+  it('cada esporte escolhido tem uma aba com as posições dele', async () => {
+    signIn()
+    serve({ 'GET /api/me': { ...me, profile: { ...me.profile!, positions: [{ modality: 'Futsal', position: 'Pivo' }] } }, 'PUT /api/me': undefined })
+    const user = openSite('/perfil')
+    await screen.findByRole('button', { name: 'Salvar cadastro' })
+    await choose(user, /Modalidades/, 'Futebol 11', 'Vôlei')
+    const tabs = screen.getByRole('tablist', { name: 'Posições por esporte' })
+    expect(within(tabs).getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Futsal', 'Futebol 11', 'Vôlei'])
+    expect(screen.getByRole('checkbox', { name: 'PIV, Pivô' })).toBeChecked()
+
+    await user.click(within(tabs).getByRole('tab', { name: 'Futebol 11' }))
+    await user.click(within(screen.getByRole('group', { name: 'Defesa' })).getByText('ZAG'))
+    await user.click(within(tabs).getByRole('tab', { name: 'Vôlei' }))
+    await user.click(screen.getByRole('checkbox', { name: 'LIB, Líbero' }))
+    // Tirar o esporte tira também as posições dele.
+    await choose(user, /Modalidades/, 'Vôlei')
+    await user.click(button('Salvar cadastro'))
+
+    await screen.findByText('Cadastro salvo.')
+    expect(writes()[0].body).toMatchObject({
+      modalities: ['Futsal', 'Football11'], positions: [{ modality: 'Futsal', position: 'Pivo' }, { modality: 'Football11', position: 'CenterBack' }],
+    })
   })
 
   it('o nome é obrigatório', async () => {

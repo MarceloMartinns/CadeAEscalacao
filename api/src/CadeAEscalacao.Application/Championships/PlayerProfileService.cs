@@ -10,13 +10,14 @@ namespace CadeAEscalacao.Application.Championships;
 
 /// <summary>O que os companheiros veem de quem joga o campeonato. Quem não tem cadastro fica sem os dados pessoais.</summary>
 /// <param name="Kind">Nulo para quem jogou, mas saiu do clube.</param>
+/// <param name="Positions">Nas modalidades do clube ou, num campeonato, só na dele.</param>
 /// <param name="PreferredFoot">Nulo também quando a modalidade não usa os pés.</param>
 /// <param name="SeasonAverage">Média das médias de estrelas de cada jogo. Nula se ninguém deu estrelas à pessoa.</param>
 /// <param name="RatedGames">Jogos que entram na <paramref name="SeasonAverage"/>.</param>
 public sealed record PlayerProfile(
     PersonDto Person,
     PlayerKind? Kind,
-    IReadOnlyList<Position> Positions,
+    IReadOnlyList<SportPosition> Positions,
     int? Age,
     decimal? WeightKg,
     int? HeightCm,
@@ -47,7 +48,7 @@ public sealed class PlayerProfileService(
             ? CurrentSeason(championship, clock.Today())
             : championship.Seasons.FirstOrDefault(s => s.Id == seasonId) ?? throw new NotFoundException("Temporada não encontrada.");
 
-        return await BuildAsync(club, me, [(championship, season)], ModalityRules.For(championship.Modality).UsesFeet, season?.Name, ct);
+        return await BuildAsync(club, me, [(championship, season)], [championship.Modality], season?.Name, ct);
     }
 
     /// <summary>Ficha dos membros do clube. A média soma a temporada atual de todos os campeonatos individuais dele.</summary>
@@ -55,15 +56,16 @@ public sealed class PlayerProfileService(
     {
         var (club, me) = await access.MemberAsync(clubId, ct);
         var scopes = (await championships.ListByClubsAsync([clubId], ct)).Select(c => (c, CurrentSeason(c, clock.Today()))).ToList();
-        return await BuildAsync(club, me, scopes, club.Modalities.Any(m => ModalityRules.For(m).UsesFeet), null, ct);
+        return await BuildAsync(club, me, scopes, club.Modalities, null, ct);
     }
 
     private static Season? CurrentSeason(Championship championship, DateOnly today) =>
         championship.Seasons.FirstOrDefault(s => s.Contains(today)) ?? championship.Seasons.MaxBy(s => s.StartsOn);
 
     private async Task<SeasonProfiles> BuildAsync(
-        Club club, Guid me, IReadOnlyList<(Championship Championship, Season? Season)> scopes, bool usesFeet, string? seasonName, CancellationToken ct)
+        Club club, Guid me, IReadOnlyList<(Championship Championship, Season? Season)> scopes, IReadOnlyList<Modality> modalities, string? seasonName, CancellationToken ct)
     {
+        var usesFeet = modalities.Any(m => ModalityRules.For(m).UsesFeet);
         var today = clock.Today();
         var days = (await gameDays.ListByChampionshipsAsync([.. scopes.Select(s => s.Championship.Id)], ct)).ToLookup(d => d.ChampionshipId);
         var played = scopes
@@ -85,7 +87,7 @@ public sealed class PlayerProfileService(
                 var player = club.FindMember(person.Id);
                 var games = averages[person.Id].ToList();
                 return new PlayerProfile(
-                    PersonDto.From(person, images), player?.Kind, player?.Positions ?? [],
+                    PersonDto.From(person, images), player?.Kind, player?.PositionsOf(person, modalities) ?? [],
                     person.AgeOn(today), person.WeightKg, person.HeightCm, usesFeet ? person.PreferredFoot : null, person.PreferredHand,
                     games.Count == 0 ? null : Math.Round(games.Average(), 1, MidpointRounding.AwayFromZero), games.Count);
             }),

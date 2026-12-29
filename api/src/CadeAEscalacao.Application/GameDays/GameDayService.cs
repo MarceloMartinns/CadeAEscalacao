@@ -16,7 +16,7 @@ public sealed record GameDaySummary(
 /// <param name="RecentGames">Jogos recentes, usados na ordem dos suplentes.</param>
 /// <param name="Goals">Gols informados junto com o placar. Zero também quando ninguém informou.</param>
 public sealed record GameEntryDto(
-    Guid Id, PersonDto? Person, PlayerKind? Kind, Side? Side, int RecentGames, IReadOnlyList<Position> Positions, int? Rating, int Goals);
+    Guid Id, PersonDto? Person, PlayerKind? Kind, Side? Side, int RecentGames, IReadOnlyList<SportPosition> Positions, int? Rating, int Goals);
 
 /// <param name="CanManageList">Colocar e tirar qualquer nome e reabrir a lista: o professor do jogo e a diretoria.</param>
 public sealed record GameDayPermissions(
@@ -67,16 +67,17 @@ public sealed class GameDayService(
         var (day, championship, club, me) = context;
         var recent = await RecentAsync(day, championship, ct);
         var spots = day.Allocate(championship.Substitutes, recent);
-        var names = await people.NamesAsync(day.Entries.Select(e => e.PersonId).OfType<Guid>(), images, ct);
+        var persons = await people.ByIdAsync(day.Entries.Select(e => e.PersonId).OfType<Guid>(), ct);
         var isBoard = club.IsBoard(me);
         var myEntry = day.FindByPerson(me);
 
         GameEntryDto Dto(GameEntry entry)
         {
-            var player = entry.PersonId is { } personId ? club.FindMember(personId) : null;
+            var person = entry.PersonId is { } personId ? persons[personId] : null;
+            var player = person is null ? null : club.FindMember(person.Id);
             return new GameEntryDto(
-                entry.Id, entry.PersonId is { } pid ? names[pid] : null, entry.Kind, entry.Side,
-                recent.GetValueOrDefault(entry.PersonId ?? Guid.Empty), player?.Positions ?? [], isBoard ? player?.Rating : null, entry.Goals);
+                entry.Id, person is null ? null : PersonDto.From(person, images), entry.Kind, entry.Side,
+                recent.GetValueOrDefault(entry.PersonId ?? Guid.Empty), person is null ? [] : player?.PositionsOf(person, [championship.Modality]) ?? [], isBoard ? player?.Rating : null, entry.Goals);
         }
 
         return new GameDayDetails(

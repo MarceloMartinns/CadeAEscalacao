@@ -13,15 +13,23 @@ public enum Modality
 public enum Position
 {
     Goalkeeper,
+    Fixo,
+    RightAla,
+    LeftAla,
+    Pivo,
     CenterBack,
-    FullBack,
+    RightBack,
+    LeftBack,
     DefensiveMidfielder,
     Midfielder,
-    Winger,
+    AttackingMidfielder,
+    RightMidfielder,
+    LeftMidfielder,
+    RightWinger,
+    LeftWinger,
+    SecondStriker,
     Forward,
-    Fixo,
-    Ala,
-    Pivo,
+    CenterForward,
     Setter,
     OutsideHitter,
     Opposite,
@@ -32,6 +40,19 @@ public enum Position
     SmallForward,
     PowerForward,
     Center,
+}
+
+/// <summary>Posição numa modalidade: a mesma pessoa pode ser goleiro no futsal e zagueiro no futebol 11.</summary>
+public readonly record struct SportPosition(Modality Modality, Position Position)
+{
+    /// <summary>Confere se cada posição existe na modalidade dela e se a modalidade está entre as escolhidas. Tira as repetidas.</summary>
+    public static List<SportPosition> Validate(IEnumerable<SportPosition> positions, IReadOnlyCollection<Modality> modalities)
+    {
+        List<SportPosition> distinct = [.. positions.Distinct()];
+        Guard.Ensure(distinct.All(p => modalities.Contains(p.Modality)), "Há posição de uma modalidade que não foi escolhida.");
+        Guard.Ensure(distinct.All(p => ModalityRules.For(p.Modality).Positions.Contains(p.Position)), "Há posição que não existe na modalidade.");
+        return distinct;
+    }
 }
 
 /// <summary>O que muda de uma modalidade para outra.</summary>
@@ -52,11 +73,18 @@ public sealed record ModalityRules(
     private static readonly Dictionary<Modality, ModalityRules> All = new()
     {
         [Modality.Football11] = new(11, true, true, true, Football,
-            [Position.Goalkeeper, Position.CenterBack, Position.FullBack, Position.DefensiveMidfielder, Position.Midfielder, Position.Winger, Position.Forward]),
+            [
+                Position.Goalkeeper, Position.RightBack, Position.LeftBack, Position.CenterBack, Position.DefensiveMidfielder, Position.Midfielder,
+                Position.AttackingMidfielder, Position.RightMidfielder, Position.LeftMidfielder, Position.RightWinger, Position.LeftWinger,
+                Position.SecondStriker, Position.CenterForward,
+            ]),
         [Modality.Football7] = new(7, true, true, true, Football,
-            [Position.Goalkeeper, Position.CenterBack, Position.Ala, Position.Midfielder, Position.Forward]),
+            [
+                Position.Goalkeeper, Position.Fixo, Position.CenterBack, Position.RightBack, Position.LeftBack, Position.DefensiveMidfielder,
+                Position.Midfielder, Position.RightAla, Position.LeftAla, Position.Forward, Position.Pivo,
+            ]),
         [Modality.Futsal] = new(5, true, true, true, Football,
-            [Position.Goalkeeper, Position.Fixo, Position.Ala, Position.Pivo]),
+            [Position.Goalkeeper, Position.Fixo, Position.RightAla, Position.LeftAla, Position.Pivo]),
         [Modality.Volleyball] = new(6, false, false, false, new(3, 0, 0, TieBreakWin: 2, TieBreakLoss: 1),
             [Position.Setter, Position.OutsideHitter, Position.Opposite, Position.MiddleBlocker, Position.Libero]),
         [Modality.Basketball] = new(5, false, false, false, new(2, 0, 1),
@@ -67,9 +95,6 @@ public sealed record ModalityRules(
 
     /// <summary>O placar é em gols, que têm autor.</summary>
     public bool HasScorers => HasPenalties;
-
-    public void EnsurePositions(IEnumerable<Position> positions) =>
-        Guard.Ensure(positions.All(Positions.Contains), "Há posição que não existe nesta modalidade.");
 
     public void EnsureScore(int scoreA, int scoreB) => EnsureScore(scoreA, scoreB, AllowsDraw);
 

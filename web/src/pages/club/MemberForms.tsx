@@ -2,9 +2,10 @@ import Stack from '@mui/material/Stack'
 import { Rating, Select, Typography } from '@tessera-ts/assets'
 import { useState } from 'react'
 import { api, useAction } from '../../api/client'
-import type { ClubDetails, ClubMember, PlayerKind, Position } from '../../api/types'
+import type { ClubDetails, ClubMember, PlayerKind } from '../../api/types'
+import { PositionPicker, PositionPills } from '../../components/Positions'
 import { FormDrawer } from '../../components/SideDrawer'
-import { kindLabel, optionsOf, positionLabel } from '../../lib/labels'
+import { kindLabel, optionsOf } from '../../lib/labels'
 
 /** Muda como o membro joga. Vale em todos os campeonatos individuais do clube. Monte só quando estiver aberto. */
 export function MemberForm({ club, member, onClose }: { club: ClubDetails; member: ClubMember; onClose: () => void }) {
@@ -12,13 +13,23 @@ export function MemberForm({ club, member, onClose }: { club: ClubDetails; membe
   const [kind, setKind] = useState(member.kind)
   const [positions, setPositions] = useState(member.positions)
   const [rating, setRating] = useState(member.rating)
+  // Quem tem conta escolhe as próprias posições no cadastro.
+  const { hasAccount } = member.person
   return (
     <FormDrawer
       title={`Editar ${member.person.name}`} submitLabel="Salvar" pending={pending} onClose={onClose}
-      onSubmit={() => void run(() => api.put(`/api/clubs/${club.id}/members/${member.person.id}`, { kind, positions, rating }), 'Membro atualizado.').then((ok) => ok && onClose())}
+      onSubmit={() => void run(() => api.put(`/api/clubs/${club.id}/members/${member.person.id}`, { kind, positions: hasAccount ? null : positions, rating }), 'Membro atualizado.').then((ok) => ok && onClose())}
     >
       <Select label="Tipo" helperText="Vale em todos os campeonatos individuais do clube." options={optionsOf(kindLabel)} value={kind} onChange={(value) => value && setKind(value as PlayerKind)} />
-      <Select label="Posições" multiple value={positions} onChange={(value) => setPositions(value as Position[])} options={club.availablePositions.map((value) => ({ value, label: positionLabel[value] }))} />
+      <Stack component="section" sx={{ gap: 1 }}>
+        <Typography component="h3" fontSize={16} fontWeight={700}>Posições</Typography>
+        {hasAccount ? (
+          <>
+            <PositionPills positions={positions} />
+            <Typography fontSize={14} textColor="text.secondary">{positions.length === 0 && 'Nenhuma ainda. '}Quem tem conta escolhe as próprias posições em Meu cadastro.</Typography>
+          </>
+        ) : <PositionPicker modalities={club.profile.modalities} value={positions} onChange={setPositions} />}
+      </Stack>
       <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
         <Typography fontSize={14}>Nota geral (só a diretoria vê)</Typography>
         <Rating label="Nota geral" hideLabel value={rating} onChange={setRating} />

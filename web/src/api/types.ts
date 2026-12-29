@@ -16,10 +16,13 @@ export type EntrantStatus = 'Requested' | 'Invited' | 'Accepted'
 export type FriendlyStatus = 'Proposed' | 'Scheduled' | 'Declined' | 'Finished' | 'Cancelled'
 export type DayOfWeek = 'Sunday' | 'Monday' | 'Tuesday' | 'Wednesday' | 'Thursday' | 'Friday' | 'Saturday'
 export type Position =
-  | 'Goalkeeper' | 'CenterBack' | 'FullBack' | 'DefensiveMidfielder' | 'Midfielder' | 'Winger' | 'Forward'
-  | 'Fixo' | 'Ala' | 'Pivo'
+  | 'Goalkeeper' | 'Fixo' | 'RightAla' | 'LeftAla' | 'Pivo'
+  | 'CenterBack' | 'RightBack' | 'LeftBack' | 'DefensiveMidfielder' | 'Midfielder' | 'AttackingMidfielder' | 'RightMidfielder' | 'LeftMidfielder'
+  | 'RightWinger' | 'LeftWinger' | 'SecondStriker' | 'Forward' | 'CenterForward'
   | 'Setter' | 'OutsideHitter' | 'Opposite' | 'MiddleBlocker' | 'Libero'
   | 'PointGuard' | 'ShootingGuard' | 'SmallForward' | 'PowerForward' | 'Center'
+/** Posição numa modalidade: a pessoa pode ser goleiro num esporte e zagueiro em outro. */
+export interface SportPosition { modality: Modality; position: Position }
 
 export interface CreatedId { id: string }
 /** `name` é o apelido ou, sem ele, o nome completo. */
@@ -35,6 +38,7 @@ export interface Profile {
   preferredFoot: Laterality
   preferredHand: Laterality
   modalities: Modality[]
+  positions: SportPosition[]
 }
 export interface Me { email: string; personId: string | null; photoUrl: string | null; profile: Profile | null }
 
@@ -97,7 +101,7 @@ export interface ClubContact { pixKey: string | null; contact: string | null; is
 export interface ClubSummary { id: string; profile: ClubProfile; crestUrl: string | null; memberCount: number; myRole: ClubRole | null; hasPendingRequest: boolean }
 export interface Skill { id: string; name: string }
 /** O tipo vale em todos os campeonatos individuais do clube. A nota só vem para a diretoria. */
-export interface ClubMember { person: Person; role: ClubRole; kind: PlayerKind; positions: Position[]; rating: number | null }
+export interface ClubMember { person: Person; role: ClubRole; kind: PlayerKind; positions: SportPosition[]; rating: number | null }
 /** Seções que a diretoria pode desligar. */
 export type ClubSection = 'Forum' | 'Bets' | 'Records'
 export interface ClubDetails {
@@ -108,8 +112,6 @@ export interface ClubDetails {
   myId: string
   myRole: ClubRole
   members: ClubMember[]
-  /** Posições das modalidades do clube. */
-  availablePositions: Position[]
   skills: Skill[]
   joinRequests: { id: string; person: Person }[]
   /** Convites esperando resposta; só a diretoria recebe. */
@@ -125,7 +127,7 @@ export interface PersonSkills {
 export interface PlayerProfile {
   person: Person
   kind: PlayerKind | null
-  positions: Position[]
+  positions: SportPosition[]
   age: number | null
   weightKg: number | null
   heightCm: number | null
@@ -184,7 +186,7 @@ export interface ChampionshipSummary { id: string; clubId: string; name: string;
 export interface ChampionshipPlayer {
   person: Person
   kind: PlayerKind
-  positions: Position[]
+  positions: SportPosition[]
   rating: number | null
   partnerId: string | null
 }
@@ -296,7 +298,7 @@ export interface GameEntry {
   kind: PlayerKind | null
   side: Side | null
   recentGames: number
-  positions: Position[]
+  positions: SportPosition[]
   rating: number | null
   /** Gols informados no placar; zero também quando ninguém informou. */
   goals: number

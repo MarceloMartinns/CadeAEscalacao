@@ -13,6 +13,7 @@ public enum Laterality
 
 /// <summary>Dados que a própria pessoa informa no cadastro.</summary>
 /// <param name="Modalities">As modalidades que a pessoa quer jogar.</param>
+/// <param name="Positions">Onde joga em cada uma delas. Opcional.</param>
 public sealed record PersonProfile(
     string FirstName,
     string LastName,
@@ -22,7 +23,8 @@ public sealed record PersonProfile(
     DateOnly BirthDate,
     Laterality PreferredFoot,
     Laterality PreferredHand,
-    IReadOnlyList<Modality> Modalities);
+    IReadOnlyList<Modality> Modalities,
+    IReadOnlyList<SportPosition> Positions);
 
 /// <summary>
 /// Quem joga. Pode existir sem conta: o presidente cria só com o apelido e, quando a pessoa
@@ -56,6 +58,9 @@ public sealed class Person : AggregateRoot
 
     /// <summary>Modalidades que a pessoa quer jogar. Vazia para quem joga sem cadastro.</summary>
     public List<Modality> Modalities { get; private set; } = [];
+
+    /// <summary>Posições que a própria pessoa escolheu, em cada modalidade. Valem em todos os clubes.</summary>
+    public List<SportPosition> Positions { get; private set; } = [];
 
     /// <summary>Conta de login. Nulo para quem joga sem cadastro.</summary>
     public Guid? UserId { get; private set; }
@@ -109,6 +114,8 @@ public sealed class Person : AggregateRoot
         Guard.Ensure(profile.BirthDate < today && profile.BirthDate > today.AddYears(-120), "Data de nascimento inválida.");
         Guard.Ensure(profile.Modalities.Count > 0, "Escolha pelo menos uma modalidade.");
 
+        var positions = SportPosition.Validate(profile.Positions, profile.Modalities);
+
         FirstName = Guard.Text(profile.FirstName, "Nome");
         LastName = Guard.Text(profile.LastName, "Sobrenome");
         Nickname = string.IsNullOrWhiteSpace(profile.Nickname) ? null : Guard.Text(profile.Nickname, "Apelido", 40);
@@ -118,5 +125,6 @@ public sealed class Person : AggregateRoot
         PreferredFoot = profile.PreferredFoot;
         PreferredHand = profile.PreferredHand;
         Modalities = [.. profile.Modalities.Distinct().Order()];
+        Positions = positions;
     }
 }
