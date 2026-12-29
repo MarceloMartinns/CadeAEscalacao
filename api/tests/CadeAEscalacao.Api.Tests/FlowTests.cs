@@ -44,8 +44,8 @@ public sealed class FlowTests : IDisposable
         var request = Assert.Single((await ana.GetAsync<ClubDetails>($"/api/clubs/{clubId}")).JoinRequests);
         await ana.PostAsync($"/api/clubs/{clubId}/join-requests/{request.Id}/approve");
         var biaId = (await bia.GetAsync<MeResponse>("/api/me")).PersonId!.Value;
-        // Entrou no clube e já está no elenco; a diretoria só muda o tipo.
-        await SetKindAsync(ana, championshipId, biaId, "Regular");
+        // Entrou no clube e já pode jogar; a diretoria só muda o tipo.
+        await SetKindAsync(ana, clubId, biaId, "Regular");
         var dayId = await ana.CreateAsync(
             $"/api/championships/{championshipId}/game-days", new { date = "2026-12-20", coachPersonId = people[0], absentPersonIds = new[] { people[5] } });
         var url = $"/api/game-days/{dayId}";
@@ -306,8 +306,7 @@ public sealed class FlowTests : IDisposable
         var (clubId, championshipId, people) = await CreateChampionshipAsync(ana, regulars: 6);
         var me = (await ana.GetAsync<MeResponse>("/api/me")).PersonId!.Value;
         await ana.PostAsync($"/api/championships/{championshipId}/pairs", new { firstId = me, secondId = people[1] });
-        var substitute = await ana.CreateAsync($"/api/clubs/{clubId}/members", new { name = "Suplente" });
-        await SetKindAsync(ana, championshipId, substitute, "FixedSubstitute");
+        var substitute = await ana.CreateAsync($"/api/clubs/{clubId}/members", new { name = "Suplente", kind = "FixedSubstitute" });
 
         var dayId = await ana.CreateAsync(
             $"/api/championships/{championshipId}/game-days", new { date = "2026-12-20", coachPersonId = people[0], absentPersonIds = new[] { people[5] } });
@@ -407,8 +406,8 @@ public sealed class FlowTests : IDisposable
 
         var biaId = (await bia.GetAsync<MeResponse>("/api/me")).PersonId!.Value;
         var championship = await bia.GetAsync<ChampionshipDetails>($"/api/championships/{championshipId}");
-        Assert.Equal(people[0], championship.Roster.Single(p => p.Person.Id == biaId).PartnerId);
-        Assert.DoesNotContain(championship.Roster, p => p.Person.Id == people[1]);
+        Assert.Equal(people[0], championship.Players.Single(p => p.Person.Id == biaId).PartnerId);
+        Assert.DoesNotContain(championship.Players, p => p.Person.Id == people[1]);
         Assert.True(Assert.Single((await bia.GetAsync<HomeResponse>("/api/home")).Games).IsOnTheList);
         Assert.Equal(6, (await bia.GetAsync<ClubDetails>($"/api/clubs/{clubId}")).Members.Count);
 
@@ -445,7 +444,7 @@ public sealed class FlowTests : IDisposable
         var ana = await _factory.SignUpAsync("Ana");
         var (clubId, championshipId, people) = await CreateChampionshipAsync(ana, regulars: 4);
         await ana.PutAsync(
-            $"/api/championships/{championshipId}/players/{people[1]}", new { kind = "Regular", positions = new[] { "Goalkeeper" }, rating = 4 });
+            $"/api/clubs/{clubId}/members/{people[1]}", new { kind = "Regular", positions = new[] { "Goalkeeper" }, rating = 4 });
         var bia = await _factory.SignUpAsync("Bia");
 
         // De fora do clube não vê nada.
@@ -458,7 +457,12 @@ public sealed class FlowTests : IDisposable
 
         // Membro vê, mas não administra nem vê a nota da diretoria.
         var seen = await bia.GetAsync<ChampionshipDetails>($"/api/championships/{championshipId}");
-        Assert.All(seen.Roster, p => Assert.Null(p.Rating));
+        Assert.All(seen.Players, p => Assert.Null(p.Rating));
+        Assert.All((await bia.GetAsync<ClubDetails>($"/api/clubs/{clubId}")).Members, m => Assert.Null(m.Rating));
+        Assert.Equal(4, (await ana.GetAsync<ClubDetails>($"/api/clubs/{clubId}")).Members.Single(m => m.Person.Id == people[1]).Rating);
+        Assert.Equal(HttpStatusCode.Forbidden, (await bia.Http.PutAsJsonAsync($"/api/clubs/{clubId}/regulars", new { personIds = new[] { biaId } })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await bia.Http.PutAsJsonAsync(
+            $"/api/clubs/{clubId}/members/{biaId}", new { kind = "Regular", positions = Array.Empty<string>(), rating = 5 })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await bia.Http.PostAsJsonAsync($"/api/clubs/{clubId}/members", new { name = "X" })).StatusCode);
 
         // Vice administra, mas não mexe no poder.
@@ -506,28 +510,36 @@ public sealed class FlowTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task OpenGame_RegularWhoLeftAndCameBack_EntersTheListAndIsThePartnerAgain(bool leavesTheClub)
+    public async Task OpenGame_RegularAgain_EntersTheListAndIsThePartnerAgain(bool leavesTheClub)
     {
         var ana = await _factory.SignUpAsync("Ana");
         var (clubId, championshipId, people) = await CreateChampionshipAsync(ana, 6);
         var url = $"/api/championships/{championshipId}";
         var bia = await _factory.SignUpAsync("Bia");
         var biaId = await JoinAsync(ana, bia, clubId);
-        await SetKindAsync(ana, championshipId, biaId, "Regular");
+        await SetKindAsync(ana, clubId, biaId, "Regular");
         await ana.PostAsync($"{url}/pairs", new { firstId = people[0], secondId = biaId });
-        await ana.DeleteAsync(leavesTheClub ? $"/api/clubs/{clubId}/members/{biaId}" : $"{url}/players/{biaId}");
+        if (leavesTheClub)
+        {
+            await ana.DeleteAsync($"/api/clubs/{clubId}/members/{biaId}");
+        }
+        else
+        {
+            await SetKindAsync(ana, clubId, biaId, "OccasionalSubstitute");
+        }
+
         var dayId = await ana.CreateAsync($"{url}/game-days", new { date = "2026-12-20", coachPersonId = people[0], absentPersonIds = new[] { people[5] } });
 
         if (leavesTheClub)
         {
+            // Sair do clube desfaz a dupla.
             await JoinAsync(ana, bia, clubId);
+            await ana.PostAsync($"{url}/pairs", new { firstId = people[0], secondId = biaId });
         }
         else
         {
-            await ana.PostAsync($"{url}/players", new { personId = biaId, kind = "Regular" });
+            await SetKindAsync(ana, clubId, biaId, "Regular");
         }
-
-        await ana.PostAsync($"{url}/pairs", new { firstId = people[0], secondId = biaId });
 
         var day = await ana.GetAsync<GameDayDetails>($"/api/game-days/{dayId}");
         var back = Assert.Single(day.Playing, e => e.Person?.Id == biaId);
@@ -676,7 +688,7 @@ public sealed class FlowTests : IDisposable
     }
 
     [Fact]
-    public async Task JoiningTheClub_EntersTheRosters_AndLeavingByMistakeComesBackAsBefore()
+    public async Task JoiningTheClub_EntersItsChampionships_AndLeavingByMistakeComesBackAsBefore()
     {
         var ana = await _factory.SignUpAsync("Ana");
         var (clubId, championshipId, _) = await CreateChampionshipAsync(ana, regulars: 2);
@@ -685,19 +697,19 @@ public sealed class FlowTests : IDisposable
         await ana.PostAsync($"/api/clubs/{clubId}/invitations", new { personId = biaId });
         await bia.PostAsync($"/api/clubs/{clubId}/invitations/answer", new { accept = true });
         var url = $"/api/championships/{championshipId}";
-        var joined = Assert.Single((await ana.GetAsync<ChampionshipDetails>(url)).Roster, p => p.Person.Id == biaId);
+        var joined = Assert.Single((await ana.GetAsync<ChampionshipDetails>(url)).Players, p => p.Person.Id == biaId);
         Assert.Equal(PlayerKind.OccasionalSubstitute, joined.Kind);
-        await ana.PutAsync($"{url}/players/{biaId}", new { kind = "Regular", positions = new[] { "Goalkeeper" }, rating = 4 });
+        await ana.PutAsync($"/api/clubs/{clubId}/members/{biaId}", new { kind = "Regular", positions = new[] { "Goalkeeper" }, rating = 4 });
 
         await bia.DeleteAsync($"/api/clubs/{clubId}/members/{biaId}");
-        Assert.DoesNotContain((await ana.GetAsync<ChampionshipDetails>(url)).Roster, p => p.Person.Id == biaId);
+        Assert.DoesNotContain((await ana.GetAsync<ChampionshipDetails>(url)).Players, p => p.Person.Id == biaId);
 
         // Volta pelo pedido de entrada, aprovado pela diretoria.
         await bia.PostAsync($"/api/clubs/{clubId}/join-requests");
         var request = Assert.Single((await ana.GetAsync<ClubDetails>($"/api/clubs/{clubId}")).JoinRequests);
         await ana.PostAsync($"/api/clubs/{clubId}/join-requests/{request.Id}/approve");
 
-        var back = Assert.Single((await ana.GetAsync<ChampionshipDetails>(url)).Roster, p => p.Person.Id == biaId);
+        var back = Assert.Single((await ana.GetAsync<ChampionshipDetails>(url)).Players, p => p.Person.Id == biaId);
         Assert.Equal((PlayerKind.Regular, 4), (back.Kind, back.Rating));
         Assert.Equal([Position.Goalkeeper], back.Positions);
         Assert.Contains((await bia.GetAsync<HomeResponse>("/api/home")).Championships, c => c.Id == championshipId);
@@ -732,7 +744,7 @@ public sealed class FlowTests : IDisposable
     }
 
     [Fact]
-    public async Task Notifications_GameListOpened_GoesToTheRosterThatWantsIt_ButNotToWhoOpened()
+    public async Task Notifications_GameListOpened_GoesToTheMembersWhoWantIt_ButNotToWhoOpened()
     {
         var ana = await _factory.SignUpAsync("Ana");
         var (clubId, championshipId, people) = await CreateChampionshipAsync(ana, regulars: 2);
@@ -756,7 +768,7 @@ public sealed class FlowTests : IDisposable
         var (clubId, championshipId, people) = await CreateChampionshipAsync(ana, regulars: 5);
         var (_, biaId) = await JoinWithDeviceAsync(ana, clubId, "Bia");
         var (_, caioId) = await JoinWithDeviceAsync(ana, clubId, "Caio");
-        await SetKindAsync(ana, championshipId, biaId, "Regular");
+        await SetKindAsync(ana, clubId, biaId, "Regular");
         await ana.PutAsync("/api/notifications/devices", new { endpoint = "https://push.example.com/ana", keys = new { p256dh = "chave", auth = "segredo" } });
         await ana.PostAsync($"/api/championships/{championshipId}/pairs", new { firstId = people[0], secondId = people[1] });
         var dayId = await ana.CreateAsync($"/api/championships/{championshipId}/game-days", new { date = "2026-12-27", coachPersonId = people[0], absentPersonIds = Array.Empty<Guid>() });
@@ -771,7 +783,7 @@ public sealed class FlowTests : IDisposable
         // Corrigir o placar não avisa de novo.
         await ana.PutAsync($"/api/game-days/{dayId}/result", new { scoreA = 5, scoreB = 4 });
 
-        // A Caio está no elenco, mas não jogou; a Ana lançou o placar.
+        // O Caio é do clube, mas não jogou; a Ana lançou o placar.
         Assert.DoesNotContain(day.Playing, e => e.Person?.Id == caioId);
         var sent = Assert.Single(_factory.Push.Sent);
         Assert.Equal(("https://push.example.com/bia", "Votação aberta: Domingo", $"/jogos/{dayId}"), (sent.Endpoint, sent.Title, sent.Url));
@@ -922,6 +934,10 @@ public sealed class FlowTests : IDisposable
         var profiles = await ana.GetAsync<SeasonProfiles>(profilesUrl);
         var (rated, self) = (profiles.Players.Single(p => p.Person.Id == people[2]), profiles.Players.Single(p => p.Person.Id == people[0]));
         Assert.Equal((0, "2020", 5m, 1), (profiles.HiddenGames, profiles.SeasonName, rated.SeasonAverage!.Value, rated.RatedGames));
+        // A ficha do clube tem todos os membros e usa a temporada atual, que não tem o jogo de 2020.
+        var ofTheClub = await ana.GetAsync<SeasonProfiles>($"/api/clubs/{clubId}/profiles");
+        Assert.Equal(178, ofTheClub.Players.Single(p => p.Person.Id == people[0]).HeightCm);
+        Assert.All(people, id => Assert.Null(ofTheClub.Players.Single(p => p.Person.Id == id).SeasonAverage));
         Assert.Equal((178, Laterality.Right, Laterality.Both), (self.HeightCm!.Value, self.PreferredFoot!.Value, self.PreferredHand!.Value));
         Assert.Null(rated.HeightCm);
         var seenByBia = (await bia.GetAsync<GameVoting>(url)).Entries.Single(e => e.Id == target);
@@ -957,16 +973,11 @@ public sealed class FlowTests : IDisposable
             people.Add(await president.CreateAsync($"/api/clubs/{clubId}/members", new { name = $"Jogador {i}" }));
         }
 
-        // A presidente criou o campeonato e entra pela tela; os outros entraram no elenco ao entrar no clube.
-        await president.PostAsync($"/api/championships/{championshipId}/players", new { personId = people[0], kind = "Regular" });
-        foreach (var personId in people.Skip(1))
-        {
-            await SetKindAsync(president, championshipId, personId, "Regular");
-        }
+        await president.PutAsync($"/api/clubs/{clubId}/regulars", new { personIds = people });
 
         return (clubId, championshipId, people);
     }
 
-    private static Task SetKindAsync(ApiClient board, Guid championshipId, Guid personId, string kind) => board.PutAsync(
-        $"/api/championships/{championshipId}/players/{personId}", new { kind, positions = Array.Empty<string>(), rating = (int?)null });
+    private static Task SetKindAsync(ApiClient board, Guid clubId, Guid personId, string kind) => board.PutAsync(
+        $"/api/clubs/{clubId}/members/{personId}", new { kind, positions = Array.Empty<string>(), rating = (int?)null });
 }

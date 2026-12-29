@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { ClubContact, ClubProfile } from '../../api/types'
-import { ana, bia, caio, clubDetails, clubProfile, clubSummary, davi } from '../../test/fixtures'
+import { ana, bia, caio, clubDetails, clubProfile, clubSummary, davi, member } from '../../test/fixtures'
 import { button, choose, chooseColor, chooseFile, openSite, optionsOf, signIn } from '../../test/render'
 import { Problem, sentImage, serve, writes } from '../../test/server'
 
@@ -146,7 +146,7 @@ describe('clube', () => {
 
   it('no topo, as informações mostram o Pix, o contato e só a diretoria', async () => {
     signIn('Member')
-    serve({ 'GET /api/clubs/c1': { ...clubDetails('Member'), contact: { pixKey: 'pix@example.com', contact: null, isContactHidden: false }, members: [{ person: bia, role: 'President' }, { person: caio, role: 'VicePresident' }, { person: ana, role: 'Member' }] } })
+    serve({ 'GET /api/clubs/c1': { ...clubDetails('Member'), contact: { pixKey: 'pix@example.com', contact: null, isContactHidden: false }, members: [member(bia, { role: 'President' }), member(caio, { role: 'VicePresident' }), member(ana, { role: 'Member' })] } })
     const user = openSite('/clubes/c1')
     await user.click(await screen.findByRole('button', { name: 'Informações do clube' }))
     const drawer = within(await screen.findByRole('dialog', { name: 'Informações do clube' }))
@@ -205,9 +205,9 @@ describe('clube', () => {
 
   it('procura membro pelo nome ou nome completo, sem ligar para acentos', async () => {
     signIn()
-    serve({ 'GET /api/clubs/c1': { ...clubDetails(), members: [ana, { ...bia, name: 'Bia', fullName: 'Beatriz Souza' }, { ...caio, name: 'Caio Júnior' }].map((person) => ({ person, role: 'Member' })) } })
+    serve({ 'GET /api/clubs/c1': { ...clubDetails(), members: [ana, { ...bia, name: 'Bia', fullName: 'Beatriz Souza' }, { ...caio, name: 'Caio Júnior' }].map((who) => member(who)) } })
     const user = openSite('/clubes/c1?aba=membros')
-    const names = () => within(screen.getByRole('list', { name: 'Membros' })).queryAllByRole('listitem').map((item) => item.querySelector('p')?.textContent)
+    const names = () => screen.getAllByRole('button', { name: /^Ver a ficha de/ }).map((item) => item.getAttribute('aria-label')?.replace('Ver a ficha de ', ''))
     await user.type(await screen.findByRole('searchbox', { name: 'Procurar membro' }), 'junior')
     expect(names()).toEqual(['Caio Júnior'])
     await user.clear(screen.getByRole('searchbox', { name: 'Procurar membro' }))
@@ -298,7 +298,7 @@ describe('habilidades', () => {
     signIn('Member')
     serve({ 'GET /api/clubs/c1/votes': [] })
     openSite('/clubes/c1?aba=habilidades')
-    await screen.findByText('Avaliação do elenco')
+    await screen.findByText('Avaliação dos membros')
     expect(screen.queryByRole('button', { name: 'Definir atributos' })).not.toBeInTheDocument()
     expect(screen.queryByText('Habilidades avaliadas')).not.toBeInTheDocument()
   })
@@ -311,8 +311,8 @@ describe('vice-presidentes', () => {
       'GET /api/clubs/c1': {
         ...clubDetails(role),
         members: [
-          { person: ana, role: 'President' }, { person: bia, role: 'VicePresident' }, { person: caio, role: 'Member' },
-          { person: { ...davi, hasAccount: false }, role: 'Member' },
+          member(ana, { role: 'President' }), member(bia, { role: 'VicePresident' }), member(caio, { role: 'Member' }),
+          member({ ...davi, hasAccount: false }),
         ],
       },
       'PUT /api/clubs/c1': undefined,

@@ -5,7 +5,7 @@ namespace CadeAEscalacao.Domain.Notifications;
 /// <summary>Assuntos dos avisos no celular. Cada pessoa liga ou desliga cada um.</summary>
 public enum NotificationKind
 {
-    /// <summary>A diretoria abriu um jogo: quem está no elenco põe o nome na lista.</summary>
+    /// <summary>A diretoria abriu um jogo: os membros do clube põem o nome na lista.</summary>
     GameListOpened,
 
     /// <summary>Convite para entrar num clube e, para a diretoria, pedidos de quem quer entrar.</summary>

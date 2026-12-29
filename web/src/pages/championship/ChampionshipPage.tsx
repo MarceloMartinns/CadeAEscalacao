@@ -9,7 +9,6 @@ import { GamesTab } from './GamesTab'
 import { HistoryTab } from './HistoryTab'
 import { PairsTab } from './PairsTab'
 import { RankingTab } from './RankingTab'
-import { RosterTab } from './RosterTab'
 import { SettingsTab } from './SettingsTab'
 
 export interface ChampionshipTabProps { championship: ChampionshipDetails }
@@ -26,7 +25,6 @@ export function ChampionshipPage() {
         modalityLabel[data.settings.modality],
         [dayLabel[data.settings.matchDay], data.settings.startTime?.slice(0, 5)].filter(Boolean).join(', '),
         data.settings.location,
-        `${data.roster.length} no elenco`,
       ].filter(Boolean).join(' · ')}
       title={data?.settings.name ?? 'Campeonato'}
       breadcrumbs={data && [{ label: 'Clubes', href: '/clubes' }, { label: data.clubName, href: `/clubes/${data.clubId}` }, { label: data.settings.name }]}
@@ -40,7 +38,6 @@ export function ChampionshipPage() {
               { value: 'jogos', label: 'Jogos', content: <GamesTab championship={championship} /> },
               { value: 'historico', label: 'Histórico', content: <HistoryTab championship={championship} /> },
               { value: 'craques', label: 'Craques e perebas', content: <AwardsTab championship={championship} /> },
-              { value: 'elenco', label: 'Elenco', content: <RosterTab championship={championship} /> },
               { value: 'duplas', label: 'Duplas e rodízio', content: <PairsTab championship={championship} /> },
               { value: 'configuracao', label: 'Configuração', content: <SettingsTab championship={championship} /> },
             ]}

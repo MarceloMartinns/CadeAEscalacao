@@ -96,6 +96,8 @@ export interface ClubProfile {
 export interface ClubContact { pixKey: string | null; contact: string | null; isContactHidden: boolean }
 export interface ClubSummary { id: string; profile: ClubProfile; crestUrl: string | null; memberCount: number; myRole: ClubRole | null; hasPendingRequest: boolean }
 export interface Skill { id: string; name: string }
+/** O tipo vale em todos os campeonatos individuais do clube. A nota só vem para a diretoria. */
+export interface ClubMember { person: Person; role: ClubRole; kind: PlayerKind; positions: Position[]; rating: number | null }
 export interface ClubDetails {
   id: string
   profile: ClubProfile
@@ -103,7 +105,9 @@ export interface ClubDetails {
   crestUrl: string | null
   myId: string
   myRole: ClubRole
-  members: { person: Person; role: ClubRole }[]
+  members: ClubMember[]
+  /** Posições das modalidades do clube. */
+  availablePositions: Position[]
   skills: Skill[]
   joinRequests: { id: string; person: Person }[]
   /** Convites esperando resposta; só a diretoria recebe. */
@@ -172,14 +176,14 @@ export interface ChampionshipSettings {
   teamB: TeamLook
 }
 export interface NewChampionship { settings: ChampionshipSettings; season: Omit<Season, 'id' | 'hasStarted'> }
-export interface ChampionshipSummary { id: string; clubId: string; name: string; modality: Modality; rosterCount: number }
-export interface RosterPlayer {
+export interface ChampionshipSummary { id: string; clubId: string; name: string; modality: Modality }
+/** Membro do clube, visto no campeonato. */
+export interface ChampionshipPlayer {
   person: Person
   kind: PlayerKind
   positions: Position[]
   rating: number | null
   partnerId: string | null
-  rotationOrder: number | null
 }
 export type RankingCriterion = 'Points' | 'Games' | 'Difference' | 'Wins' | 'Losses' | 'Performance' | 'LastWin'
 /** Critérios na ordem em que valem. O mínimo de jogos só conta com o aproveitamento na lista. */
@@ -195,8 +199,7 @@ export interface ChampionshipDetails {
   myId: string
   settings: ChampionshipSettings
   allowsDraw: boolean
-  availablePositions: Position[]
-  roster: RosterPlayer[]
+  players: ChampionshipPlayer[]
   pairs: { id: string; firstId: string; secondId: string }[]
   rotation: string[]
   seasons: Season[]

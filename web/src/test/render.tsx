@@ -14,6 +14,8 @@ export function signIn(role: ClubRole = 'President') {
     'GET /api/clubs': [clubSummary(role)],
     'GET /api/clubs/c1': clubDetails(role),
     'GET /api/clubs/c1/championships': [],
+    'GET /api/clubs/c1/votes': [],
+    'GET /api/clubs/c1/profiles': { seasonName: null, usesFeet: true, hiddenGames: 0, players: [] },
     'GET /api/clubs/c1/tournaments': [],
     'GET /api/home': { games: [], friendlies: [], championships: [], alerts: [] },
     'GET /api/notifications': notificationSettings(),

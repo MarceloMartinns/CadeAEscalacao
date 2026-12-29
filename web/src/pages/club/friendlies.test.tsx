@@ -2,11 +2,11 @@ import { screen, waitFor, within } from '@testing-library/react'
 import type { UserEvent } from '@testing-library/user-event'
 import { describe, expect, it } from 'vitest'
 import type { ClubDetails, Friendly, Home } from '../../api/types'
-import { ana, bia, caio, clubDetails, clubProfile, clubSummary, friendly, homeFriendly } from '../../test/fixtures'
+import { ana, bia, caio, clubDetails, clubProfile, clubSummary, friendly, homeFriendly, member } from '../../test/fixtures'
 import { button, choose, openSite, optionsOf, signIn } from '../../test/render'
 import { serve, writes } from '../../test/server'
 
-const club: ClubDetails = { ...clubDetails(), members: [ana, bia, caio].map((person) => ({ person, role: 'Member' })) }
+const club: ClubDetails = { ...clubDetails(), members: [ana, bia, caio].map((who) => member(who)) }
 const attendance = '/api/clubs/c1/friendlies/f1/attendance'
 
 function openTab(list: Friendly[], details = club) {

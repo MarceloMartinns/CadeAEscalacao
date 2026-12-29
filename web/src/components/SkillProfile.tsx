@@ -35,7 +35,7 @@ interface SkillProfileProps {
   name: string
   photoUrl: string | null
   season: SeasonProfiles
-  /** Sem ele, a pessoa nunca entrou no campeonato. */
+  /** Sem ele, a pessoa não é do clube nem jogou o campeonato. */
   player?: PlayerProfile
   skills: Skill[]
   ratings: PersonSkills['skills'] | undefined

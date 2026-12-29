@@ -1,4 +1,5 @@
 using CadeAEscalacao.Domain.Championships;
+using CadeAEscalacao.Domain.Clubs;
 using CadeAEscalacao.Domain.Common;
 
 namespace CadeAEscalacao.Domain.GameDays;
@@ -50,11 +51,11 @@ public sealed class GameDay : AggregateRoot
     /// Abre a lista com todos os mensalistas, menos quem já avisou que não vai, e indica o professor.
     /// A dupla dele entra sozinha se for jogar.
     /// </summary>
-    public static GameDay Open(Championship championship, DateOnly date, IReadOnlySet<Guid> absentIds, Guid coachId)
+    public static GameDay Open(Club club, Championship championship, DateOnly date, IReadOnlySet<Guid> absentIds, Guid coachId)
     {
         EnsureInSeason(championship, date);
         var day = new GameDay(championship.Id, date, championship.Capacity);
-        foreach (var player in championship.Roster.Where(p => p.Kind == PlayerKind.Regular))
+        foreach (var player in club.Members.Where(m => m.Kind == PlayerKind.Regular))
         {
             var isOut = absentIds.Contains(player.PersonId);
             day._entries.Add(new GameEntry(player.PersonId, player.Kind, day.NextOrder) { HasReservedSpot = !isOut, IsOut = isOut });
@@ -90,16 +91,16 @@ public sealed class GameDay : AggregateRoot
     }
 
     /// <summary>
-    /// Leva ao jogo que já está aberto o que mudou no elenco depois: o mensalista novo ou que voltou entra na lista,
+    /// Leva ao jogo que já está aberto o que mudou nos membros do clube depois: o mensalista novo ou que voltou entra na lista,
     /// e a dupla formada agora vale para o professor que ainda não tem uma. Quem avisou que não vai continua fora.
     /// </summary>
-    public void FollowRoster(Championship championship)
+    public void FollowMembers(Club club, Championship championship)
     {
         if (Status == GameDayStatus.ListOpen)
         {
-            foreach (var player in championship.Roster.Where(p => p.Kind == PlayerKind.Regular && FindByPerson(p.PersonId) is null))
+            foreach (var player in club.Members.Where(m => m.Kind == PlayerKind.Regular && FindByPerson(m.PersonId) is null))
             {
-                SignUp(championship, player.PersonId);
+                SignUp(club, championship, player.PersonId);
             }
         }
 
@@ -118,10 +119,10 @@ public sealed class GameDay : AggregateRoot
     }
 
     /// <summary>Coloca o nome na lista. Mensalista que tinha saído volta disputando vaga, sem lugar garantido.</summary>
-    public void SignUp(Championship championship, Guid personId)
+    public void SignUp(Club club, Championship championship, Guid personId)
     {
         EnsureListOpen();
-        var player = championship.GetPlayer(personId);
+        var player = club.GetMember(personId);
 
         if (FindByPerson(personId) is not { } entry)
         {
@@ -299,8 +300,8 @@ public sealed class GameDay : AggregateRoot
         championship.CompleteCoachTurn(coach.PersonId!.Value);
     }
 
-    /// <summary>Alguém desistiu depois da escalação: outra pessoa do elenco assume o lugar no mesmo time.</summary>
-    public void ReplacePlayer(Championship championship, Guid leavingEntryId, Guid personId, DateOnly today)
+    /// <summary>Alguém desistiu depois da escalação: outro membro do clube assume o lugar no mesmo time.</summary>
+    public void ReplacePlayer(Club club, Guid leavingEntryId, Guid personId, DateOnly today)
     {
         Guard.Ensure(Status == GameDayStatus.LineupReady, "Só é possível trocar jogadores com a escalação pronta.");
         var leaving = GetEntry(leavingEntryId);
@@ -310,7 +311,7 @@ public sealed class GameDay : AggregateRoot
         Guard.Ensure(arriving is not { IsPlaying: true }, "Esta pessoa já está escalada.");
         if (arriving is null)
         {
-            arriving = new GameEntry(personId, championship.GetPlayer(personId).Kind, NextOrder);
+            arriving = new GameEntry(personId, club.GetMember(personId).Kind, NextOrder);
             _entries.Add(arriving);
         }
 

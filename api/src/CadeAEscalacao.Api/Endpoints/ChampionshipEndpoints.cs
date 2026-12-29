@@ -7,8 +7,6 @@ using CadeAEscalacao.Domain.Tournaments;
 
 namespace CadeAEscalacao.Api.Endpoints;
 
-internal sealed record AddPlayerRequest(Guid PersonId, PlayerKind Kind);
-
 internal sealed record PairRequest(Guid FirstId, Guid SecondId);
 
 internal sealed record RotationRequest(IReadOnlyList<Guid> PersonIds);
@@ -57,13 +55,6 @@ internal static class ChampionshipEndpoints
 
         one.MapGet("/profiles", (Guid id, Guid? seasonId, PlayerProfileService service, CancellationToken ct) =>
             service.ListAsync(id, seasonId, ct));
-        one.MapPost("/players", (Guid id, AddPlayerRequest request, ChampionshipService service, CancellationToken ct) =>
-            service.AddPlayerAsync(id, request.PersonId, request.Kind, ct));
-        one.MapPut("/players/{personId:guid}", (Guid id, Guid personId, PlayerRequest request, ChampionshipService service, CancellationToken ct) =>
-            service.UpdatePlayerAsync(id, personId, request, ct));
-        one.MapDelete("/players/{personId:guid}", (Guid id, Guid personId, ChampionshipService service, CancellationToken ct) =>
-            service.RemovePlayerAsync(id, personId, ct));
-
         one.MapPost("/pairs", (Guid id, PairRequest request, ChampionshipService service, CancellationToken ct) =>
             service.CreatePairAsync(id, request.FirstId, request.SecondId, ct));
         one.MapDelete("/pairs/{pairId:guid}", (Guid id, Guid pairId, ChampionshipService service, CancellationToken ct) =>

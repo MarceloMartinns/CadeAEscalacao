@@ -66,13 +66,13 @@ describe('lista do jogo', () => {
     serve({ 'POST /api/game-days/g1/entries': undefined })
     await user.click(await screen.findByRole('button', { name: 'Colocar jogadores' }))
     await screen.findByRole('dialog', { name: 'Colocar jogadores na lista' })
-    expect(await optionsOf(user, /Pessoas do elenco/)).toEqual(['Enzo (mensalista)', 'Fabi (mensalista)'])
-    await choose(user, /Pessoas do elenco/, 'Fabi (mensalista)', 'Enzo (mensalista)')
+    expect(await optionsOf(user, /Membros do clube/)).toEqual(['Enzo (mensalista)', 'Fabi (mensalista)'])
+    await choose(user, /Membros do clube/, 'Fabi (mensalista)', 'Enzo (mensalista)')
     await user.click(button('Colocar 2 na lista'))
     await waitFor(() => expect(writes()).toEqual([{ method: 'POST', url: '/api/game-days/g1/entries', body: { personIds: ['p-fabi', 'p-enzo'] } }]))
   })
 
-  it('a diretoria cria quem não tem conta, que entra no elenco e já fica marcado', async () => {
+  it('a diretoria cria quem não tem conta, que entra no clube e já fica marcado', async () => {
     const user = openGame(gameDay())
     serve({
       'POST /api/clubs/c1/members': { id: 'p-novo' },
@@ -108,7 +108,7 @@ describe('lista do jogo', () => {
     await screen.findByRole('dialog', { name: 'Colocar jogadores na lista' })
     // Criar jogador sem conta é da diretoria.
     expect(screen.queryByRole('textbox', { name: 'Jogador sem conta' })).not.toBeInTheDocument()
-    await choose(user, /Pessoas do elenco/, 'Enzo (mensalista)')
+    await choose(user, /Membros do clube/, 'Enzo (mensalista)')
     await user.click(button('Colocar na lista'))
     await waitFor(() => expect(writes()).toEqual([
       { method: 'DELETE', url: '/api/game-days/g1/entries/e-davi', body: undefined },

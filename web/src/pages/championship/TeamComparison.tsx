@@ -73,8 +73,7 @@ export function TeamComparison({ sides, ...scope }: Scope & { sides: Record<Side
       ]
       const known = (side: Side) => `${profilesOf(side).filter((p) => p.age !== null).length} de ${sides[side].length} (${teams[side].name})`
       return (
-        // O `align` da coluna do Tessera perde para o padrão quando outra tabela já foi aberta; aqui ele tem mais prioridade.
-        <Box sx={{ minWidth: 0, '& tr > * + *': { textAlign: 'center' } }}>
+        <Box sx={{ minWidth: 0 }}>
           <Typography component="h3" fontSize={16} fontWeight={700}>Médias dos times</Typography>
           <Table
             aria-label="Médias dos times" rows={rows} getRowId={(item) => item.id}

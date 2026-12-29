@@ -22,6 +22,34 @@ public sealed class ClubMember
     public Guid PersonId { get; internal set; }
 
     public ClubRole Role { get; internal set; }
+
+    /// <summary>Vale em todos os campeonatos individuais do clube.</summary>
+    public PlayerKind Kind { get; internal set; } = PlayerKind.OccasionalSubstitute;
+
+    public List<Position> Positions { get; internal set; } = [];
+
+    /// <summary>Nota de 1 a 5 dada pela diretoria. Só ela vê.</summary>
+    public int? Rating { get; internal set; }
+}
+
+/// <summary>Quem saiu do clube. Guarda tipo, posições e nota para a pessoa voltar como estava, caso tenha saído sem querer.</summary>
+public sealed class FormerMember
+{
+    internal FormerMember(Guid personId, PlayerKind kind)
+    {
+        PersonId = personId;
+        Kind = kind;
+    }
+
+    public Guid Id { get; private init; } = Guid.CreateVersion7();
+
+    public Guid PersonId { get; private init; }
+
+    public PlayerKind Kind { get; private init; }
+
+    public List<Position> Positions { get; internal init; } = [];
+
+    public int? Rating { get; internal init; }
 }
 
 /// <summary>Aspecto avaliado por votação no clube (velocidade, passe, arremesso...).</summary>
@@ -84,6 +112,7 @@ public sealed class Club : AggregateRoot
     private static readonly string[] DefaultSkills = ["Velocidade", "Passe", "Finalização", "Força", "Marcação"];
 
     private readonly List<ClubMember> _members = [];
+    private readonly List<FormerMember> _formerMembers = [];
     private readonly List<ClubSkill> _skills = [];
     private readonly List<JoinRequest> _joinRequests = [];
     private readonly List<MemberInvitation> _invitations = [];
@@ -118,6 +147,11 @@ public sealed class Club : AggregateRoot
 
     public IReadOnlyList<ClubMember> Members => _members;
 
+    public IReadOnlyList<FormerMember> FormerMembers => _formerMembers;
+
+    /// <summary>Posições das modalidades que o clube joga.</summary>
+    public IReadOnlyList<Position> AvailablePositions => [.. Modalities.SelectMany(m => ModalityRules.For(m).Positions).Distinct()];
+
     public IReadOnlyList<ClubSkill> Skills => _skills;
 
     public IReadOnlyList<JoinRequest> JoinRequests => _joinRequests;
@@ -135,9 +169,14 @@ public sealed class Club : AggregateRoot
         return club;
     }
 
-    public ClubRole? RoleOf(Guid personId) => Find(personId)?.Role;
+    public ClubMember? FindMember(Guid personId) => _members.Find(m => m.PersonId == personId);
 
-    public bool IsMember(Guid personId) => Find(personId) is not null;
+    public ClubMember GetMember(Guid personId) =>
+        FindMember(personId) ?? throw new DomainException("Esta pessoa não é membro do clube.");
+
+    public ClubRole? RoleOf(Guid personId) => FindMember(personId)?.Role;
+
+    public bool IsMember(Guid personId) => FindMember(personId) is not null;
 
     public bool IsPresident(Guid personId) => RoleOf(personId) is ClubRole.President;
 
@@ -156,6 +195,11 @@ public sealed class Club : AggregateRoot
         Region = string.IsNullOrWhiteSpace(profile.Region) ? null : Guard.Text(profile.Region, "Estado ou região");
         Modalities = [.. profile.Modalities.Distinct().Order()];
         IsPublic = profile.IsPublic;
+        // Posição de uma modalidade que o clube deixou de jogar não vale mais.
+        foreach (var member in _members.Where(m => m.Positions.Except(AvailablePositions).Any()))
+        {
+            member.Positions = [.. member.Positions.Intersect(AvailablePositions)];
+        }
     }
 
     public void UpdateContact(ClubContact contact)
@@ -181,31 +225,67 @@ public sealed class Club : AggregateRoot
     public void EnsurePlays(Modality modality) =>
         Guard.Ensure(Modalities.Contains(modality), "O clube não joga esta modalidade. Inclua-a nos dados do clube.");
 
+    /// <summary>Quem é novo entra como suplente esporádico; quem já tinha saído volta com o tipo, as posições e a nota de antes.</summary>
     public void AddMember(Guid personId)
     {
         Guard.Ensure(!IsMember(personId), "Esta pessoa já é membro do clube.");
-        _members.Add(new ClubMember(personId, ClubRole.Member));
+        var member = new ClubMember(personId, ClubRole.Member);
+        if (_formerMembers.Find(f => f.PersonId == personId) is { } former)
+        {
+            (member.Kind, member.Positions, member.Rating) = (former.Kind, [.. former.Positions.Intersect(AvailablePositions)], former.Rating);
+            _formerMembers.Remove(former);
+        }
+
+        _members.Add(member);
         _joinRequests.RemoveAll(r => r.PersonId == personId);
         _invitations.RemoveAll(i => i.PersonId == personId);
     }
 
+    public void UpdateMember(Guid personId, PlayerKind kind, IReadOnlyList<Position> positions, int? rating)
+    {
+        var member = GetMember(personId);
+        Guard.Ensure(Enum.IsDefined(kind), "Tipo de jogador inválido.");
+        Guard.Ensure(positions.All(AvailablePositions.Contains), "Há posição que não existe nas modalidades do clube.");
+        if (rating is { } value)
+        {
+            Guard.InRange(value, 1, 5, "Nota");
+        }
+
+        (member.Kind, member.Positions, member.Rating) = (kind, [.. positions.Distinct()], rating);
+    }
+
+    /// <summary>Define todos os mensalistas de uma vez. Quem deixa de ser vira suplente esporádico; os outros suplentes ficam como estão.</summary>
+    public void SetRegulars(IReadOnlyCollection<Guid> personIds)
+    {
+        foreach (var id in personIds)
+        {
+            GetMember(id);
+        }
+
+        foreach (var member in _members.Where(m => personIds.Contains(m.PersonId) != (m.Kind == PlayerKind.Regular)))
+        {
+            member.Kind = member.Kind == PlayerKind.Regular ? PlayerKind.OccasionalSubstitute : PlayerKind.Regular;
+        }
+    }
+
     public void RemoveMember(Guid personId)
     {
-        var member = Get(personId);
+        var member = GetMember(personId);
         Guard.Ensure(member.Role != ClubRole.President, "Passe a presidência antes de sair do clube.");
         _members.Remove(member);
+        _formerMembers.Add(new FormerMember(personId, member.Kind) { Positions = [.. member.Positions], Rating = member.Rating });
     }
 
     public void ElectVicePresident(Guid personId)
     {
-        var member = Get(personId);
+        var member = GetMember(personId);
         Guard.Ensure(member.Role == ClubRole.Member, "Esta pessoa já faz parte da diretoria.");
         member.Role = ClubRole.VicePresident;
     }
 
     public void DismissVicePresident(Guid personId)
     {
-        var member = Get(personId);
+        var member = GetMember(personId);
         Guard.Ensure(member.Role == ClubRole.VicePresident, "Esta pessoa não é vice-presidente.");
         member.Role = ClubRole.Member;
     }
@@ -213,7 +293,7 @@ public sealed class Club : AggregateRoot
     /// <summary>Define todos os vices de uma vez: quem está na lista vira vice, e os outros deixam de ser.</summary>
     public void SetVicePresidents(IReadOnlyCollection<Guid> personIds)
     {
-        Guard.Ensure(personIds.All(id => Get(id).Role != ClubRole.President), "O presidente não pode ser vice ao mesmo tempo.");
+        Guard.Ensure(personIds.All(id => GetMember(id).Role != ClubRole.President), "O presidente não pode ser vice ao mesmo tempo.");
         foreach (var member in _members.Where(m => m.Role != ClubRole.President))
         {
             member.Role = personIds.Contains(member.PersonId) ? ClubRole.VicePresident : ClubRole.Member;
@@ -223,9 +303,9 @@ public sealed class Club : AggregateRoot
     /// <summary>Passa a presidência. Quem era presidente vira vice.</summary>
     public void TransferPresidency(Guid newPresidentId)
     {
-        var successor = Get(newPresidentId);
+        var successor = GetMember(newPresidentId);
         Guard.Ensure(successor.Role != ClubRole.President, "Esta pessoa já é presidente.");
-        Get(PresidentId).Role = ClubRole.VicePresident;
+        GetMember(PresidentId).Role = ClubRole.VicePresident;
         successor.Role = ClubRole.President;
     }
 
@@ -287,15 +367,12 @@ public sealed class Club : AggregateRoot
     /// <summary>Troca o registro sem conta pelo da pessoa cadastrada, que assume o lugar dele.</summary>
     public void ReplacePerson(Guid fromId, Guid toId)
     {
-        var member = Get(fromId);
+        var member = GetMember(fromId);
         Guard.Ensure(!IsMember(toId), "Esta pessoa já é membro do clube; não é possível unir os dois registros.");
         member.PersonId = toId;
+        // Vale o que o registro sem conta tem hoje, e não o de quando a pessoa cadastrada saiu.
+        _formerMembers.RemoveAll(f => f.PersonId == toId);
         _joinRequests.RemoveAll(r => r.PersonId == toId);
         _invitations.RemoveAll(i => i.PersonId == toId);
     }
-
-    private ClubMember? Find(Guid personId) => _members.Find(m => m.PersonId == personId);
-
-    private ClubMember Get(Guid personId) =>
-        Find(personId) ?? throw new DomainException("Esta pessoa não é membro do clube.");
 }

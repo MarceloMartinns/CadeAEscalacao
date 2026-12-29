@@ -12,7 +12,7 @@ interface Props {
 
 /**
  * Cria um jogador sem conta no clube, para quem ainda não está no sistema. Só a diretoria pode.
- * Ao entrar no clube, a pessoa já entra no elenco dos campeonatos como suplente esporádico.
+ * Ao entrar no clube, a pessoa já pode jogar os campeonatos, como suplente esporádico.
  */
 export function GuestField({ clubId, onCreated }: Props) {
   const { run, pending } = useAction()

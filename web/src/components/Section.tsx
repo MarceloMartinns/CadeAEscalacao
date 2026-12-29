@@ -105,10 +105,17 @@ export function Rows({ children, label, min = 400 }: { children: ReactNode; labe
   return <Box component="ul" aria-label={label} sx={{ listStyle: 'none', m: 0, my: -1, p: 0, overflow: 'hidden', display: 'grid', columnGap: 4, gridTemplateColumns: `repeat(auto-fill, minmax(min(${min}px, 100%), 1fr))` }}>{children}</Box>
 }
 
-/** Seções lado a lado quando há largura; uma embaixo da outra quando não há. */
-export function Columns({ children }: { children: ReactNode }) {
-  return <Box sx={{ display: 'grid', columnGap: 2.5, alignItems: 'start', gridTemplateColumns: 'repeat(auto-fit, minmax(min(440px, 100%), 1fr))' }}>{children}</Box>
+/** Seções lado a lado quando há largura; uma embaixo da outra quando não há. `equal` deixa todas da mesma altura, ocupando boa parte da tela. */
+export function Columns({ children, equal }: { children: ReactNode; equal?: boolean }) {
+  return (
+    <Box sx={{ display: 'grid', columnGap: 2.5, alignItems: 'start', gridTemplateColumns: 'repeat(auto-fit, minmax(min(440px, 100%), 1fr))', ...(equal && equalSections) }}>
+      {children}
+    </Box>
+  )
 }
+
+/** Só na tela larga: no celular as seções ficam empilhadas, e a altura mínima deixaria um vão entre elas. */
+const equalSections = { alignItems: { xs: 'start', lg: 'stretch' }, '& > section': { display: 'grid', minHeight: { lg: '55vh' } } } as const
 
 /** Cartões lado a lado que se ajustam à largura da tela. */
 export function CardGrid({ children, min = 280 }: { children: ReactNode; min?: number }) {

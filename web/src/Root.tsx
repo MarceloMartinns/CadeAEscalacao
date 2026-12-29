@@ -1,6 +1,7 @@
 import { QueryClientProvider, type QueryClient } from '@tanstack/react-query'
 import { BrowserRouter } from 'react-router'
 import { App } from './App'
+import { ErrorBoundary } from './components/ErrorBoundary'
 import { NotifyProvider } from './components/NotifyProvider'
 import { BrandProvider } from './theme/BrandProvider'
 
@@ -11,7 +12,9 @@ export function Root({ client }: { client: QueryClient }) {
       <QueryClientProvider client={client}>
         <NotifyProvider>
           <BrowserRouter>
-            <App />
+            <ErrorBoundary>
+              <App />
+            </ErrorBoundary>
           </BrowserRouter>
         </NotifyProvider>
       </QueryClientProvider>

@@ -24,7 +24,7 @@ export function TournamentsPage() {
 
   return (
     <Page title="Campeonatos" icon="trophy" subtitle="Crie o seu ou entre em um que já existe. Não precisa ter clube." actions={<HeroButton onClick={() => setCreating(true)}>Criar campeonato</HeroButton>}>
-      <Columns>
+      <Columns equal>
         <Section title="Meus campeonatos" icon="trophy" description="Os que você organiza, disputa ou foi convidado.">
           <Async query={mine}>
             {(list) => list.length === 0
@@ -33,8 +33,7 @@ export function TournamentsPage() {
           </Async>
         </Section>
         <Section title="Encontrar campeonatos" icon="search" description="Os públicos, dos mais novos para os mais antigos.">
-          {/* O navegador põe outro "x" nos campos de busca; fica só o do Tessera. */}
-          <Box sx={{ mb: 2, '& input::-webkit-search-cancel-button': { display: 'none' } }}>
+          <Box sx={{ mb: 2 }}>
             <SearchField
               label="Nome ou esporte" placeholder="Nome ou esporte" fullWidth width="100%" value={search} onSearch={(value) => setText(value.trim())} clearable clearLabel="Limpar busca" helperText="Aperte Enter para procurar."
               onChange={(value) => { setSearch(value); if (!value) setText('') }}

@@ -41,18 +41,7 @@ public sealed class FinanceTests : IDisposable
         var championshipId = await ana.CreateAsync($"/api/clubs/{clubId}/championships", new CreateChampionshipRequest(
             new ChampionshipRequest("Domingo", Modality.Futsal, 3, DayOfWeek.Sunday, new TimeOnly(9, 0), null, ScoringRule.Default, new(SubstituteOrder.SignUp)),
             new SeasonRequest("Temporada", DateOnly.Parse(seasonStart), DateOnly.Parse(seasonEnd))));
-        var roster = (await ana.GetAsync<ChampionshipDetails>($"/api/championships/{championshipId}")).Roster.Select(p => p.Person.Id).ToHashSet();
-        foreach (var (name, id) in people.Where(p => p.Key != "Zeca"))
-        {
-            var body = new { personId = id, kind = "Regular", positions = Array.Empty<string>(), rating = (int?)null };
-            await (roster.Contains(id) ? ana.PutAsync($"/api/championships/{championshipId}/players/{id}", body) : ana.PostAsync($"/api/championships/{championshipId}/players", body));
-        }
-
-        if (!roster.Contains(people["Zeca"]))
-        {
-            await ana.PostAsync($"/api/championships/{championshipId}/players", new { personId = people["Zeca"], kind = "OccasionalSubstitute" });
-        }
-
+        await ana.PutAsync($"/api/clubs/{clubId}/regulars", new { personIds = people.Where(p => p.Key != "Zeca").Select(p => p.Value) });
         await ana.PostAsync($"/api/championships/{championshipId}/pairs", new { firstId = people["Ana"], secondId = people["Bia"] });
         return new Setup(ana, bia, clubId, championshipId, people);
     }

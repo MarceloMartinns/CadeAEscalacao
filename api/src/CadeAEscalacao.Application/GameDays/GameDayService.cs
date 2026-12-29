@@ -72,7 +72,7 @@ public sealed class GameDayService(
 
         GameEntryDto Dto(GameEntry entry)
         {
-            var player = entry.PersonId is { } personId ? championship.FindPlayer(personId) : null;
+            var player = entry.PersonId is { } personId ? club.FindMember(personId) : null;
             return new GameEntryDto(
                 entry.Id, entry.PersonId is { } pid ? names[pid] : null, entry.Kind, entry.Side,
                 recent.GetValueOrDefault(entry.PersonId ?? Guid.Empty), player?.Positions ?? [], isBoard ? player?.Rating : null);
@@ -92,7 +92,7 @@ public sealed class GameDayService(
                 CanAssignSides: CanActAs(context, day.CoachEntryId) && day.PartnerEntryId is not null
                     && day.Status is GameDayStatus.ListOpen or GameDayStatus.Drafting or GameDayStatus.WaitingPartnerChoice or GameDayStatus.LineupReady,
                 CanChooseSide: CanActAs(context, day.PartnerEntryId) && day.Status == GameDayStatus.WaitingPartnerChoice,
-                CanSignUp: day.Status == GameDayStatus.ListOpen && championship.FindPlayer(me) is not null && myEntry is null or { IsOut: true },
+                CanSignUp: day.Status == GameDayStatus.ListOpen && myEntry is null or { IsOut: true },
                 MyEntryId: myEntry is { IsOut: false } ? myEntry.Id : null));
     }
 
@@ -100,13 +100,13 @@ public sealed class GameDayService(
         Guid championshipId, DateOnly date, Guid coachId, IReadOnlyList<Guid> absentIds, CancellationToken ct)
     {
         var championship = await championships.GetAsync(championshipId, ct);
-        var (_, me) = await access.BoardAsync(championship.ClubId, ct);
+        var (club, me) = await access.BoardAsync(championship.ClubId, ct);
         await EnsureFreeDateAsync(championshipId, date, null, ct);
-        var day = GameDay.Open(championship, date, absentIds.ToHashSet(), coachId);
+        var day = GameDay.Open(club, championship, date, absentIds.ToHashSet(), coachId);
         gameDays.Add(day);
         await unitOfWork.SaveAsync(ct);
         notifications.Enqueue(new Notification(
-            [.. championship.Roster.Select(p => p.PersonId).Where(id => id != me)],
+            [.. club.Members.Select(m => m.PersonId).Where(id => id != me)],
             NotificationKind.GameListOpened,
             $"Lista aberta: {championship.Name}",
             $"Jogo de {Notification.DateText(date)}. Ponha seu nome na lista.",
@@ -124,7 +124,7 @@ public sealed class GameDayService(
     }
 
     /// <summary>
-    /// Cada pessoa coloca o próprio nome; o professor e a diretoria colocam o de qualquer pessoa do elenco, várias de uma vez.
+    /// Cada pessoa coloca o próprio nome; o professor e a diretoria colocam o de qualquer membro do clube, várias de uma vez.
     /// Os nomes entram na ordem recebida, que vale para a suplência. Se um for recusado, nenhum entra.
     /// </summary>
     /// <param name="personIds">Nulo ou vazio: a própria pessoa.</param>
@@ -138,7 +138,7 @@ public sealed class GameDayService(
 
         foreach (var personId in names)
         {
-            c.Day.SignUp(c.Championship, personId);
+            c.Day.SignUp(c.Club, c.Championship, personId);
         }
     }, ct);
 
@@ -210,7 +210,7 @@ public sealed class GameDayService(
     public Task ReplacePlayerAsync(Guid id, Guid entryId, Guid personId, CancellationToken ct) => ChangeAsync(id, c =>
     {
         EnsureActsAs(c, c.Day.CoachEntryId, "Só quem escala ou a diretoria pode trocar jogadores.");
-        c.Day.ReplacePlayer(c.Championship, entryId, personId, clock.Today());
+        c.Day.ReplacePlayer(c.Club, entryId, personId, clock.Today());
     }, ct);
 
     /// <summary>Lança o placar. Na primeira vez, avisa quem jogou que a votação abriu; correções do placar não avisam de novo.</summary>

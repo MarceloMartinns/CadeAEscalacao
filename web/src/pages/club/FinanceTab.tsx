@@ -147,46 +147,45 @@ function SheetTable({ sheet, canManage, showDue, onOpen }: { sheet: MonthSheet; 
   const sum = (pick: (row: SheetRow) => number) => formatMoney(sheet.rows.reduce((total, row) => total + pick(row), 0))
   const has = (pick: (row: SheetRow) => number) => sheet.rows.some((row) => pick(row) !== 0)
   if (sheet.rows.length === 0) {
-    return <EmptyState icon={<TemplateIcon name="groups" size="inherit" />} message={canManage ? 'Nenhum mensalista no elenco' : 'Você não é mensalista neste campeonato'} />
+    return <EmptyState icon={<TemplateIcon name="groups" size="inherit" />} message={canManage ? 'Nenhum mensalista no clube' : 'Você não é mensalista'} />
   }
 
   const money = (id: string, header: string, pick: (row: SheetRow) => number) =>
-    ({ id, header, render: (row: SheetRow) => formatMoney(pick(row)), footer: canManage ? sum(pick) : undefined })
+    ({ id, header, align: 'right' as const, render: (row: SheetRow) => formatMoney(pick(row)), footer: canManage ? sum(pick) : undefined })
   return (
     <>
-      {/* O `align` da coluna do Tessera perde para o padrão quando outra tabela já foi aberta; aqui ele tem mais prioridade. */}
-      <Box sx={{ '& tr > * + *': { textAlign: 'right', whiteSpace: 'nowrap' } }}>
-        <Table
-          caption={`Mensalistas em ${formatMonth(sheet.month)}`} rows={sheet.rows} getRowId={(row) => row.person.id}
-          columns={[
-            {
-              id: 'name', header: 'Atleta', rowHeader: true, sticky: 'left', minWidth: 150, footer: canManage ? 'Total' : undefined,
-              render: ({ person }) => (
-                <ButtonBase aria-haspopup="dialog" textAlign="start" onClick={() => onOpen({ kind: 'statement', personId: person.id, month: sheet.month })}>
-                  <Stack direction="row" component="span" sx={{ gap: 1, alignItems: 'center' }}>
-                    <Avatar name={person.name} src={person.photoUrl ?? undefined} size={32} fontSize={12} decorative />
-                    <Typography component="span" fontWeight={600}>{person.name}</Typography>
-                  </Stack>
-                </ButtonBase>
-              ),
-            },
-            money('opening', 'Saldo anterior', (row) => row.opening),
-            money('paid', 'Pago', (row) => row.paid),
-            ...(has((row) => row.adjustments) ? [money('adjustments', 'Acertos', (row) => row.adjustments)] : []),
-            ...sheet.games.map((game) => ({
-              id: game.id,
-              header: isDone(game.status) && canManage
-                ? <ButtonBase aria-haspopup="dialog" aria-label={`Quem paga o jogo de ${formatDate(game.date)}`} onClick={() => onOpen({ kind: 'game', gameDayId: game.id })}><span style={{ textDecoration: 'underline' }}>{formatDay(game.date)}</span></ButtonBase>
-                : formatDay(game.date),
-              render: (row: SheetRow) => <Charge charge={row.charges.find((c) => c.gameDayId === game.id)} />,
-              footer: canManage ? !isDone(game.status) ? '–' : sum((row) => row.charges.find((c) => c.gameDayId === game.id)?.amount ?? 0) : undefined,
-            })),
-            ...(has((row) => row.otherGames) ? [money('other', 'Outros campeonatos', (row) => row.otherGames)] : []),
-            { id: 'closing', header: 'Saldo', render: (row) => <Balance value={row.closing} fontSize={14} />, footer: canManage ? sum((row) => row.closing) : undefined },
-            ...(showDue ? [money('due', 'Falta pagar', (row) => row.due)] : []),
-          ]}
-        />
-      </Box>
+      <Table
+        caption={`Mensalistas em ${formatMonth(sheet.month)}`} rows={sheet.rows} getRowId={(row) => row.person.id}
+        cell={{ noWrap: true }} footer={{ noWrap: true }}
+        columns={[
+          {
+            id: 'name', header: 'Atleta', rowHeader: true, sticky: 'left', minWidth: 150, cellStyle: { noWrap: false }, footer: canManage ? 'Total' : undefined,
+            render: ({ person }) => (
+              <ButtonBase aria-haspopup="dialog" textAlign="start" onClick={() => onOpen({ kind: 'statement', personId: person.id, month: sheet.month })}>
+                <Stack direction="row" component="span" sx={{ gap: 1, alignItems: 'center' }}>
+                  <Avatar name={person.name} src={person.photoUrl ?? undefined} size={32} fontSize={12} decorative />
+                  <Typography component="span" fontWeight={600}>{person.name}</Typography>
+                </Stack>
+              </ButtonBase>
+            ),
+          },
+          money('opening', 'Saldo anterior', (row) => row.opening),
+          money('paid', 'Pago', (row) => row.paid),
+          ...(has((row) => row.adjustments) ? [money('adjustments', 'Acertos', (row) => row.adjustments)] : []),
+          ...sheet.games.map((game) => ({
+            id: game.id,
+            align: 'right' as const,
+            header: isDone(game.status) && canManage
+              ? <ButtonBase aria-haspopup="dialog" aria-label={`Quem paga o jogo de ${formatDate(game.date)}`} onClick={() => onOpen({ kind: 'game', gameDayId: game.id })}><span style={{ textDecoration: 'underline' }}>{formatDay(game.date)}</span></ButtonBase>
+              : formatDay(game.date),
+            render: (row: SheetRow) => <Charge charge={row.charges.find((c) => c.gameDayId === game.id)} />,
+            footer: canManage ? !isDone(game.status) ? '–' : sum((row) => row.charges.find((c) => c.gameDayId === game.id)?.amount ?? 0) : undefined,
+          })),
+          ...(has((row) => row.otherGames) ? [money('other', 'Outros campeonatos', (row) => row.otherGames)] : []),
+          { id: 'closing', header: 'Saldo', align: 'right', render: (row) => <Balance value={row.closing} fontSize={14} />, footer: canManage ? sum((row) => row.closing) : undefined },
+          ...(showDue ? [money('due', 'Falta pagar', (row) => row.due)] : []),
+        ]}
+      />
       <Box sx={{ mt: 1.5 }}>
         <Typography fontSize={13} textColor="text.secondary">
           {canManage && 'Quem joga paga. Quem sai da lista fora do prazo também. Clique no nome para ver o extrato ou no dia para mudar quem paga. '}

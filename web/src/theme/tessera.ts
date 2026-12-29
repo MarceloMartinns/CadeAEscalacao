@@ -40,8 +40,6 @@ export const createTheme = ({ main, dark, soft, border, surface }: Brand) => cre
         },
       },
     },
-    // A margem do MUI (-11px) conta com um respiro que o círculo do Tessera não tem: sem isto, ele passa 2px do título.
-    MuiFormControlLabel: { styleOverrides: { root: { '&:has(.MuiRadio-root)': { marginLeft: -9 } } } },
   },
 })
 

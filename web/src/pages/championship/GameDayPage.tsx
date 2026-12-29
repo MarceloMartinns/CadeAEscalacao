@@ -136,7 +136,7 @@ function OpenList({ day, championship }: Props) {
 
       {dialog === 'add' && (
         <FormDrawer title="Colocar jogadores na lista" submitLabel={personIds.length > 1 ? `Colocar ${personIds.length} na lista` : 'Colocar na lista'} pending={pending} disabled={personIds.length === 0} onClose={close} onSubmit={() => submit(() => api.post(`${url}/entries`, { personIds }), personIds.length > 1 ? `${personIds.length} nomes colocados na lista.` : 'Nome colocado na lista.')}>
-          <Select label="Pessoas do elenco" multiple searchable helperText="Marque quantas quiser. Elas entram na ordem em que você marcar." value={personIds} onChange={setPersonIds} options={(championship?.roster ?? []).filter((p) => !listed.has(p.person.id)).map((p) => ({ value: p.person.id, label: `${p.person.name} (${kindLabel[p.kind].toLowerCase()})` }))} />
+          <Select label="Membros do clube" multiple searchable helperText="Marque quantas quiser. Elas entram na ordem em que você marcar." value={personIds} onChange={setPersonIds} options={(championship?.players ?? []).filter((p) => !listed.has(p.person.id)).map((p) => ({ value: p.person.id, label: `${p.person.name} (${kindLabel[p.kind].toLowerCase()})` }))} />
           {isBoard && championship && (
             <GuestField clubId={championship.clubId} onCreated={(id) => setPersonIds((ids) => [...ids, id])} />
           )}
@@ -327,7 +327,7 @@ function Lineup({ day, championship }: Props) {
       {dialog === 'replace' && (
         <FormDrawer {...form} title="Trocar jogador" submitLabel="Trocar" disabled={!leaving || !arriving} onSubmit={() => submit(() => api.post(`${url}/replacements`, { entryId: leaving, personId: arriving }), 'Jogador trocado.')}>
           <Select label="Quem sai" searchable value={leaving} onChange={setLeaving} options={day.playing.map((e) => ({ value: e.id, label: `${nameOf(e)} (${teams[e.side ?? 'A'].name})` }))} />
-          <Select label="Quem entra no lugar" searchable value={arriving} onChange={setArriving} options={(championship?.roster ?? []).filter((p) => !playing.has(p.person.id)).map((p) => ({ value: p.person.id, label: p.person.name }))} />
+          <Select label="Quem entra no lugar" searchable value={arriving} onChange={setArriving} options={(championship?.players ?? []).filter((p) => !playing.has(p.person.id)).map((p) => ({ value: p.person.id, label: p.person.name }))} />
         </FormDrawer>
       )}
       {dialog === 'cancel' && (

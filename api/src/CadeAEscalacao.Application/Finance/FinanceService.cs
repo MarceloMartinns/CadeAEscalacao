@@ -68,7 +68,7 @@ public sealed record SplitDto(Guid Id, string Title, DateOnly Date, decimal Tota
 /// <summary>Pagamentos do clube. A diretoria recebe tudo; o membro, só o que é dele.</summary>
 /// <param name="MyBalance">Meu saldo de hoje.</param>
 /// <param name="Sheet">Nula enquanto nenhum campeonato tem cobrança.</param>
-/// <param name="RegularIds">Mensalistas de hoje em algum campeonato do clube. Vazio para o membro.</param>
+/// <param name="RegularIds">Mensalistas de hoje do clube. Vazio para o membro.</param>
 /// <param name="Openings">Saldos iniciais já lançados. Vazio para o membro.</param>
 public sealed record ClubFinance(
     bool CanManage,
@@ -121,7 +121,7 @@ public sealed class FinanceService(
         var canManage = club.IsBoard(me);
         var today = clock.Today();
         var start = MonthStart(month, today);
-        var book = await BookAsync(clubId, ct);
+        var book = await BookAsync(club, ct);
         var clubSplits = await splits.ListByClubAsync(clubId, ct);
 
         var listed = book.Championships.Where(c => canManage || book.BillingOf(c.Id) is not null).OrderBy(c => c.Name).ToList();
@@ -154,7 +154,7 @@ public sealed class FinanceService(
                     return new GuestAccount(names[p], book.BalanceOf(p), debt.Games, debt.Older);
                 }).OrderBy(a => a.Balance).ThenBy(a => a.Person.Name),
             ],
-            canManage ? [.. book.Championships.SelectMany(c => c.Roster).Where(p => p.Kind == PlayerKind.Regular).Select(p => p.PersonId).Distinct()] : [],
+            canManage ? [.. book.Club.Members.Where(m => m.Kind == PlayerKind.Regular).Select(m => m.PersonId)] : [],
             canManage ? [.. book.Entries.Where(e => e.Kind == LedgerKind.Opening).Select(e => new OpeningItem(e.PersonId, e.Amount, e.Note))] : [],
             [
                 .. clubSplits.Where(s => canManage || s.Shares.Any(x => x.PersonId == me)).OrderByDescending(s => s.Date).ThenByDescending(s => s.Id)
@@ -173,7 +173,7 @@ public sealed class FinanceService(
             throw new ForbiddenException("Só a diretoria vê a conta dos outros.");
         }
 
-        var book = await BookAsync(clubId, ct);
+        var book = await BookAsync(club, ct);
         if (!club.IsMember(personId) && !book.PersonIds.Contains(personId))
         {
             throw new NotFoundException("Pessoa não encontrada no clube.");
@@ -250,7 +250,7 @@ public sealed class FinanceService(
         }
 
         // Sem isto, o mesmo jogo seria cobrado pela lista e à mão.
-        var charged = (await BookAsync(clubId, ct)).GameDebtsOf(request.PersonId).Select(g => g.Date).ToHashSet();
+        var charged = (await BookAsync(club, ct)).GameDebtsOf(request.PersonId).Select(g => g.Date).ToHashSet();
         if (dates.Find(charged.Contains) is var repeated && repeated != default)
         {
             throw new DomainException($"O jogo de {repeated:dd/MM/yyyy} já está na conta desta pessoa.");
@@ -304,8 +304,8 @@ public sealed class FinanceService(
 
     public async Task<GameCharges> GameAsync(Guid gameDayId, CancellationToken ct)
     {
-        var (day, championship, billing) = await LoadGameAsync(gameDayId, ct);
-        var charges = billing.ChargesOf(day, championship);
+        var (day, club, billing) = await LoadGameAsync(gameDayId, ct);
+        var charges = billing.ChargesOf(day, club);
         var names = await people.NamesAsync(charges.Select(c => c.PersonId), images, ct);
         return new GameCharges(day.Id, day.Date, day.Status,
         [
@@ -316,8 +316,8 @@ public sealed class FinanceService(
 
     public async Task DecideGameAsync(Guid gameDayId, GameChargesRequest request, CancellationToken ct)
     {
-        var (day, championship, billing) = await LoadGameAsync(gameDayId, ct);
-        billing.Decide(day, championship, request.Charges.DistinctBy(c => c.PersonId).ToDictionary(c => c.PersonId, c => c.IsCharged));
+        var (day, club, billing) = await LoadGameAsync(gameDayId, ct);
+        billing.Decide(day, club, request.Charges.DistinctBy(c => c.PersonId).ToDictionary(c => c.PersonId, c => c.IsCharged));
         await unitOfWork.SaveAsync(ct);
     }
 
@@ -345,14 +345,14 @@ public sealed class FinanceService(
         await unitOfWork.SaveAsync(ct);
     }
 
-    private async Task<(GameDay Day, Championship Championship, ChampionshipBilling Billing)> LoadGameAsync(Guid gameDayId, CancellationToken ct)
+    private async Task<(GameDay Day, Club Club, ChampionshipBilling Billing)> LoadGameAsync(Guid gameDayId, CancellationToken ct)
     {
         var day = await gameDays.GetAsync(gameDayId, ct);
         var championship = await championships.GetAsync(day.ChampionshipId, ct);
-        await access.BoardAsync(championship.ClubId, ct);
+        var (club, _) = await access.BoardAsync(championship.ClubId, ct);
         var billing = (await billings.ListByClubAsync(championship.ClubId, ct)).FirstOrDefault(b => b.ChampionshipId == championship.Id)
             ?? throw new DomainException("A cobrança deste campeonato ainda não foi ligada.");
-        return (day, championship, billing);
+        return (day, club, billing);
     }
 
     private static MonthSheet SheetOf(
@@ -381,7 +381,7 @@ public sealed class FinanceService(
                     var month = charges.Where(c => c.Date >= start && c.Date < end).ToList();
                     var here = month.Where(c => games.Exists(g => g.Id == c.GameDayId)).ToList();
                     var closing = opening + paid + adjustments - month.Sum(c => c.Amount);
-                    var isRegular = championship.FindPlayer(person.Id)?.Kind == PlayerKind.Regular;
+                    var isRegular = book.Club.FindMember(person.Id)?.Kind == PlayerKind.Regular;
                     return new SheetRow(
                         person, opening, paid, adjustments, month.Sum(c => c.Amount) - here.Sum(c => c.Amount),
                         [.. here.Select(c => new SheetCharge(c.GameDayId, c.Amount, c.IsLate, c.IsManual))],
@@ -430,18 +430,19 @@ public sealed class FinanceService(
         _ => "Acerto",
     };
 
-    private async Task<Book> BookAsync(Guid clubId, CancellationToken ct)
+    private async Task<Book> BookAsync(Club club, CancellationToken ct)
     {
+        var clubId = club.Id;
         var clubChampionships = await championships.ListByClubsAsync([clubId], ct);
         var clubBillings = (await billings.ListByClubAsync(clubId, ct)).ToDictionary(b => b.ChampionshipId);
         var games = await gameDays.ListByChampionshipsAsync([.. clubBillings.Keys], ct);
-        var byId = clubChampionships.ToDictionary(c => c.Id);
-        var charges = games.SelectMany(g => clubBillings[g.ChampionshipId].ChargesOf(g, byId[g.ChampionshipId])).ToLookup(c => c.PersonId);
-        return new Book(clubChampionships, clubBillings, games, await ledger.ListByClubAsync(clubId, ct), charges);
+        var charges = games.SelectMany(g => clubBillings[g.ChampionshipId].ChargesOf(g, club)).ToLookup(c => c.PersonId);
+        return new Book(club, clubChampionships, clubBillings, games, await ledger.ListByClubAsync(clubId, ct), charges);
     }
 
     /// <summary>Todas as contas do clube.</summary>
     private sealed record Book(
+        Club Club,
         IReadOnlyList<Championship> Championships,
         IReadOnlyDictionary<Guid, ChampionshipBilling> Billings,
         IReadOnlyList<GameDay> Games,
@@ -466,7 +467,7 @@ public sealed class FinanceService(
             var games = Games.Where(g => g.ChampionshipId == championship.Id && g.Date >= month && g.Date < month.AddMonths(1)).Select(g => g.Id).ToHashSet();
             return
             [
-                .. championship.Roster.Where(p => p.Kind == PlayerKind.Regular).Select(p => p.PersonId),
+                .. Club.Members.Where(m => m.Kind == PlayerKind.Regular).Select(m => m.PersonId),
                 .. Charges.SelectMany(c => c).Where(c => c is { IsRegular: true, IsCharged: true } && games.Contains(c.GameDayId)).Select(c => c.PersonId),
             ];
         }

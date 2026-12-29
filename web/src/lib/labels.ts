@@ -14,7 +14,7 @@ export const scoreUnit: Record<Modality, string> = {
   Football11: 'gols', Football7: 'gols', Futsal: 'gols', Volleyball: 'sets', Basketball: 'pontos',
 }
 export const notificationLabel: Record<NotificationKind, { title: string; description: string }> = {
-  GameListOpened: { title: 'Lista do jogo aberta', description: 'Quando a diretoria abre um jogo de um campeonato em que você está no elenco.' },
+  GameListOpened: { title: 'Lista do jogo aberta', description: 'Quando a diretoria abre um jogo de um campeonato do seu clube.' },
   ClubMembership: { title: 'Convites de clube', description: 'Quando um clube convida você. Para a diretoria, também quando alguém pede para entrar.' },
   VotingOpened: { title: 'Votação aberta', description: 'Quando sai o placar de um jogo em que você jogou, para votar nos craques e perebas.' },
 }

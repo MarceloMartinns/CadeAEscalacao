@@ -50,7 +50,7 @@ public sealed class Wager
     {
         Guard.Ensure(championship.ClubId == club.Id, "Este campeonato não é do clube.");
         var wager = new Wager(club.Id, personId) { ChampionshipId = championship.Id, SeasonId = season.Id };
-        wager.ChangeSeason(club, championship, pickedPersonId, amount, available, isOpen);
+        wager.ChangeSeason(club, pickedPersonId, amount, available, isOpen);
         return wager;
     }
 
@@ -63,10 +63,10 @@ public sealed class Wager
         Outcome = outcome;
     }
 
-    public void ChangeSeason(Club club, Championship championship, Guid pickedPersonId, int amount, int available, bool isOpen)
+    public void ChangeSeason(Club club, Guid pickedPersonId, int amount, int available, bool isOpen)
     {
         Guard.Ensure(isOpen, "As apostas desta temporada estão fechadas.");
-        Guard.Ensure(championship.FindPlayer(pickedPersonId) is not null, "Escolha alguém do elenco do campeonato.");
+        Guard.Ensure(club.IsMember(pickedPersonId), "Escolha um membro do clube.");
         Place(club, amount, available);
         PickedPersonId = pickedPersonId;
     }

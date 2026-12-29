@@ -1,4 +1,5 @@
 using CadeAEscalacao.Domain.Championships;
+using CadeAEscalacao.Domain.Clubs;
 using CadeAEscalacao.Domain.Common;
 using CadeAEscalacao.Domain.GameDays;
 
@@ -10,33 +11,22 @@ public sealed class GameDayTests
     private static readonly Dictionary<Guid, int> NoHistory = [];
 
     /// <summary>Campeonato 3 x 3 com seis mensalistas em três duplas: (0,1), (2,3), (4,5).</summary>
-    private static (Championship Championship, Guid[] Regulars) ThreeASide(SubstitutePolicy? policy = null)
+    private static (Club Club, Championship Championship, Guid[] Regulars) ThreeASide(SubstitutePolicy? policy = null)
     {
-        var championship = Championship.Create(Guid.NewGuid(), Modality.Futsal, new ChampionshipSettings(
+        var regulars = Enumerable.Range(0, 6).Select(_ => Guid.NewGuid()).ToArray();
+        var club = TestClub.WithRegulars(regulars);
+        var championship = Championship.Create(club, Modality.Futsal, new ChampionshipSettings(
             "Futebol de domingo", 3, DayOfWeek.Sunday, null, null, ScoringRule.Default, policy ?? new(SubstituteOrder.SignUp)));
         championship.AddSeason("2026", new DateOnly(2026, 1, 1), new DateOnly(2027, 1, 31));
-        var regulars = Enumerable.Range(0, 6).Select(_ => Guid.NewGuid()).ToArray();
-        foreach (var id in regulars)
-        {
-            championship.AddPlayer(id, PlayerKind.Regular);
-        }
-
-        championship.CreatePair(regulars[0], regulars[1]);
-        championship.CreatePair(regulars[2], regulars[3]);
-        championship.CreatePair(regulars[4], regulars[5]);
-        return (championship, regulars);
-    }
-
-    private static Guid AddSubstitute(Championship championship, PlayerKind kind)
-    {
-        var id = Guid.NewGuid();
-        championship.AddPlayer(id, kind);
-        return id;
+        championship.CreatePair(club, regulars[0], regulars[1]);
+        championship.CreatePair(club, regulars[2], regulars[3]);
+        championship.CreatePair(club, regulars[4], regulars[5]);
+        return (club, championship, regulars);
     }
 
     /// <summary>Abre a lista com o professor indicado pelo rodízio.</summary>
-    private static GameDay Open(Championship championship, DateOnly date, HashSet<Guid> absent) => GameDay.Open(
-        championship, date, absent, championship.CoachRotation.First(id => !absent.Contains(id)));
+    private static GameDay Open(Club club, Championship championship, DateOnly date, HashSet<Guid> absent) => GameDay.Open(
+        club, championship, date, absent, championship.CoachRotation.First(id => !absent.Contains(id)));
 
     private static Guid EntryOf(GameDay day, Guid personId) => day.FindByPerson(personId)!.Id;
 
@@ -53,9 +43,9 @@ public sealed class GameDayTests
     [Fact]
     public void Open_PutsEveryRegularOnTheListExceptTheAbsentOnes()
     {
-        var (championship, regulars) = ThreeASide();
+        var (club, championship, regulars) = ThreeASide();
 
-        var day = Open(championship, Date, new HashSet<Guid> { regulars[0] });
+        var day = Open(club, championship, Date, new HashSet<Guid> { regulars[0] });
 
         var spots = day.Allocate(championship.Substitutes, NoHistory);
         Assert.Equal(5, spots.Playing.Count);
@@ -66,10 +56,10 @@ public sealed class GameDayTests
     [Fact]
     public void Allocate_SubstituteOnlyPlaysWhenARegularLeaves()
     {
-        var (championship, regulars) = ThreeASide();
-        var substitute = AddSubstitute(championship, PlayerKind.FixedSubstitute);
-        var day = Open(championship, Date, new HashSet<Guid>());
-        day.SignUp(championship, substitute);
+        var (club, championship, regulars) = ThreeASide();
+        var substitute = club.Add(PlayerKind.FixedSubstitute);
+        var day = Open(club, championship, Date, new HashSet<Guid>());
+        day.SignUp(club, championship, substitute);
         Assert.Equal(substitute, Assert.Single(day.Allocate(championship.Substitutes, NoHistory).Waiting).PersonId);
 
         day.Withdraw(EntryOf(day, regulars[3]), new DateOnly(2026, 12, 1));
@@ -80,12 +70,12 @@ public sealed class GameDayTests
     [Fact]
     public void Allocate_BySignUp_FirstNameOnTheListGetsTheSpot()
     {
-        var (championship, regulars) = ThreeASide();
-        var first = AddSubstitute(championship, PlayerKind.FixedSubstitute);
-        var second = AddSubstitute(championship, PlayerKind.FixedSubstitute);
-        var day = Open(championship, Date, new HashSet<Guid> { regulars[0] });
-        day.SignUp(championship, first);
-        day.SignUp(championship, second);
+        var (club, championship, regulars) = ThreeASide();
+        var first = club.Add(PlayerKind.FixedSubstitute);
+        var second = club.Add(PlayerKind.FixedSubstitute);
+        var day = Open(club, championship, Date, new HashSet<Guid> { regulars[0] });
+        day.SignUp(club, championship, first);
+        day.SignUp(club, championship, second);
 
         var spots = day.Allocate(championship.Substitutes, new Dictionary<Guid, int> { [second] = 10 });
 
@@ -96,12 +86,12 @@ public sealed class GameDayTests
     [Fact]
     public void Allocate_ByRecentAppearances_WhoPlayedMoreGetsTheSpot()
     {
-        var (championship, regulars) = ThreeASide(new(SubstituteOrder.RecentAppearances));
-        var first = AddSubstitute(championship, PlayerKind.FixedSubstitute);
-        var second = AddSubstitute(championship, PlayerKind.FixedSubstitute);
-        var day = Open(championship, Date, new HashSet<Guid> { regulars[0] });
-        day.SignUp(championship, first);
-        day.SignUp(championship, second);
+        var (club, championship, regulars) = ThreeASide(new(SubstituteOrder.RecentAppearances));
+        var first = club.Add(PlayerKind.FixedSubstitute);
+        var second = club.Add(PlayerKind.FixedSubstitute);
+        var day = Open(club, championship, Date, new HashSet<Guid> { regulars[0] });
+        day.SignUp(club, championship, first);
+        day.SignUp(club, championship, second);
 
         var spots = day.Allocate(championship.Substitutes, new Dictionary<Guid, int> { [first] = 2, [second] = 4 });
 
@@ -113,12 +103,12 @@ public sealed class GameDayTests
     [InlineData(false)]
     public void Allocate_FixedSubstitutesGoFirstOnlyWhenThePolicySaysSo(bool fixedFirst)
     {
-        var (championship, regulars) = ThreeASide(new(SubstituteOrder.SignUp, fixedFirst));
-        var occasional = AddSubstitute(championship, PlayerKind.OccasionalSubstitute);
-        var fixedSubstitute = AddSubstitute(championship, PlayerKind.FixedSubstitute);
-        var day = Open(championship, Date, new HashSet<Guid> { regulars[0] });
-        day.SignUp(championship, occasional);
-        day.SignUp(championship, fixedSubstitute);
+        var (club, championship, regulars) = ThreeASide(new(SubstituteOrder.SignUp, fixedFirst));
+        var occasional = club.Add(PlayerKind.OccasionalSubstitute);
+        var fixedSubstitute = club.Add(PlayerKind.FixedSubstitute);
+        var day = Open(club, championship, Date, new HashSet<Guid> { regulars[0] });
+        day.SignUp(club, championship, occasional);
+        day.SignUp(club, championship, fixedSubstitute);
 
         var waiting = Assert.Single(day.Allocate(championship.Substitutes, NoHistory).Waiting);
 
@@ -128,13 +118,13 @@ public sealed class GameDayTests
     [Fact]
     public void SignUp_RegularWhoLeftComesBackWithoutAReservedSpot()
     {
-        var (championship, regulars) = ThreeASide();
-        var substitute = AddSubstitute(championship, PlayerKind.FixedSubstitute);
-        var day = Open(championship, Date, new HashSet<Guid>());
+        var (club, championship, regulars) = ThreeASide();
+        var substitute = club.Add(PlayerKind.FixedSubstitute);
+        var day = Open(club, championship, Date, new HashSet<Guid>());
         day.Withdraw(EntryOf(day, regulars[0]), new DateOnly(2026, 12, 1));
-        day.SignUp(championship, substitute);
+        day.SignUp(club, championship, substitute);
 
-        day.SignUp(championship, regulars[0]);
+        day.SignUp(club, championship, regulars[0]);
 
         Assert.Equal(regulars[0], Assert.Single(day.Allocate(championship.Substitutes, NoHistory).Waiting).PersonId);
     }
@@ -142,26 +132,26 @@ public sealed class GameDayTests
     [Fact]
     public void Open_SetsTheCoachAndTheUsualPartner()
     {
-        var (championship, regulars) = ThreeASide();
+        var (club, championship, regulars) = ThreeASide();
 
-        var day = GameDay.Open(championship, Date, new HashSet<Guid>(), regulars[3]);
-        var alone = GameDay.Open(championship, Date, new HashSet<Guid> { regulars[2] }, regulars[3]);
+        var day = GameDay.Open(club, championship, Date, new HashSet<Guid>(), regulars[3]);
+        var alone = GameDay.Open(club, championship, Date, new HashSet<Guid> { regulars[2] }, regulars[3]);
 
         Assert.Equal((EntryOf(day, regulars[3]), EntryOf(day, regulars[2])), (day.CoachEntryId!.Value, day.PartnerEntryId!.Value));
         Assert.Null(alone.PartnerEntryId);
-        Assert.Throws<DomainException>(() => GameDay.Open(championship, Date, new HashSet<Guid> { regulars[3] }, regulars[3]));
-        Assert.Throws<DomainException>(() => GameDay.Open(championship, Date, new HashSet<Guid>(), Guid.NewGuid()));
+        Assert.Throws<DomainException>(() => GameDay.Open(club, championship, Date, new HashSet<Guid> { regulars[3] }, regulars[3]));
+        Assert.Throws<DomainException>(() => GameDay.Open(club, championship, Date, new HashSet<Guid>(), Guid.NewGuid()));
     }
 
     [Fact]
     public void OpenList_CoachAndPartnerFollowWhoLeavesAndComesBack()
     {
-        var (championship, regulars) = ThreeASide();
-        var day = GameDay.Open(championship, Date, new HashSet<Guid>(), regulars[2]);
+        var (club, championship, regulars) = ThreeASide();
+        var day = GameDay.Open(club, championship, Date, new HashSet<Guid>(), regulars[2]);
 
         day.Withdraw(EntryOf(day, regulars[3]), new DateOnly(2026, 12, 1));
         Assert.Null(day.PartnerEntryId);
-        day.SignUp(championship, regulars[3]);
+        day.SignUp(club, championship, regulars[3]);
         Assert.Equal(EntryOf(day, regulars[3]), day.PartnerEntryId);
 
         day.Withdraw(EntryOf(day, regulars[2]), new DateOnly(2026, 12, 1));
@@ -170,16 +160,18 @@ public sealed class GameDayTests
     }
 
     [Fact]
-    public void FollowRoster_NewRegularsAndPairsEnterTheOpenGame_WithoutChangingWhatWasChosen()
+    public void FollowMembers_NewRegularsAndPairsEnterTheOpenGame_WithoutChangingWhatWasChosen()
     {
-        var (championship, regulars) = ThreeASide();
-        championship.RemovePlayer(regulars[1]);
-        var day = GameDay.Open(championship, Date, new HashSet<Guid> { regulars[5] }, regulars[0]);
-        championship.AddPlayer(regulars[1], PlayerKind.Regular);
-        championship.CreatePair(regulars[0], regulars[1]);
-        var substitute = AddSubstitute(championship, PlayerKind.FixedSubstitute);
+        var (club, championship, regulars) = ThreeASide();
+        club.RemoveMember(regulars[1]);
+        championship.FollowMembers(club);
+        var day = GameDay.Open(club, championship, Date, new HashSet<Guid> { regulars[5] }, regulars[0]);
+        club.AddMember(regulars[1]);
+        championship.FollowMembers(club);
+        championship.CreatePair(club, regulars[0], regulars[1]);
+        var substitute = club.Add(PlayerKind.FixedSubstitute);
 
-        day.FollowRoster(championship);
+        day.FollowMembers(club, championship);
 
         Assert.Equal(EntryOf(day, regulars[1]), day.PartnerEntryId);
         Assert.True(day.FindByPerson(regulars[1])!.HasReservedSpot);
@@ -187,21 +179,21 @@ public sealed class GameDayTests
         Assert.Null(day.FindByPerson(substitute));
 
         day.SetPartnerOfTheDay(EntryOf(day, regulars[2]));
-        day.FollowRoster(championship);
+        day.FollowMembers(club, championship);
         Assert.Equal(EntryOf(day, regulars[2]), day.PartnerEntryId);
     }
 
     [Fact]
-    public void FollowRoster_WithTheListClosed_OnlyFillsAMissingPartner()
+    public void FollowMembers_WithTheListClosed_OnlyFillsAMissingPartner()
     {
-        var (championship, regulars) = ThreeASide();
+        var (club, championship, regulars) = ThreeASide();
         championship.DissolvePair(championship.Pairs[0].Id);
-        var day = GameDay.Open(championship, Date, new HashSet<Guid>(), regulars[0]);
+        var day = GameDay.Open(club, championship, Date, new HashSet<Guid>(), regulars[0]);
         day.CloseList(championship, NoHistory);
-        var late = AddSubstitute(championship, PlayerKind.Regular);
-        championship.CreatePair(regulars[0], regulars[1]);
+        var late = club.Add(PlayerKind.Regular);
+        championship.CreatePair(club, regulars[0], regulars[1]);
 
-        day.FollowRoster(championship);
+        day.FollowMembers(club, championship);
 
         Assert.Equal(EntryOf(day, regulars[1]), day.PartnerEntryId);
         Assert.Null(day.FindByPerson(late));
@@ -210,8 +202,8 @@ public sealed class GameDayTests
     [Fact]
     public void CloseList_KeepsTheChosenCoachAndPartner()
     {
-        var (championship, regulars) = ThreeASide();
-        var day = GameDay.Open(championship, Date, new HashSet<Guid>(), regulars[4]);
+        var (club, championship, regulars) = ThreeASide();
+        var day = GameDay.Open(club, championship, Date, new HashSet<Guid>(), regulars[4]);
         day.SetPartnerOfTheDay(EntryOf(day, regulars[0]));
         Assert.Equal(GameDayStatus.ListOpen, day.Status);
 
@@ -224,9 +216,9 @@ public sealed class GameDayTests
     [Fact]
     public void CloseList_FirstPresentInTheRotationCoachesWithTheirPair()
     {
-        var (championship, regulars) = ThreeASide();
-        AddSubstitute(championship, PlayerKind.FixedSubstitute);
-        var day = Open(championship, Date, new HashSet<Guid> { regulars[0] });
+        var (club, championship, regulars) = ThreeASide();
+        club.Add(PlayerKind.FixedSubstitute);
+        var day = Open(club, championship, Date, new HashSet<Guid> { regulars[0] });
 
         day.CloseList(championship, NoHistory);
 
@@ -241,8 +233,8 @@ public sealed class GameDayTests
     [Fact]
     public void AssignSides_CoachAndPartnerStayOutUntilThePartnerChooses()
     {
-        var (championship, regulars) = ThreeASide();
-        var day = Open(championship, Date, new HashSet<Guid>());
+        var (club, championship, regulars) = ThreeASide();
+        var day = Open(club, championship, Date, new HashSet<Guid>());
         day.CloseList(championship, NoHistory);
 
         AssignEvenly(day);
@@ -261,17 +253,17 @@ public sealed class GameDayTests
     [Fact]
     public void Open_OutsideTheSeason_Throws()
     {
-        var (championship, _) = ThreeASide();
+        var (club, championship, _) = ThreeASide();
 
-        Open(championship, new DateOnly(2027, 1, 31), []);
-        Assert.Throws<DomainException>(() => Open(championship, new DateOnly(2027, 2, 1), []));
+        Open(club, championship, new DateOnly(2027, 1, 31), []);
+        Assert.Throws<DomainException>(() => Open(club, championship, new DateOnly(2027, 2, 1), []));
     }
 
     [Fact]
     public void Reschedule_ChangesOnlyTheDate_InsideTheSeason()
     {
-        var (championship, _) = ThreeASide();
-        var day = Open(championship, Date, []);
+        var (club, championship, _) = ThreeASide();
+        var day = Open(club, championship, Date, []);
         day.CloseList(championship, NoHistory);
         AssignEvenly(day);
         var sides = day.Entries.Select(e => e.Side).ToList();
@@ -288,8 +280,8 @@ public sealed class GameDayTests
     [Fact]
     public void Reschedule_CancelledGame_Throws()
     {
-        var (championship, _) = ThreeASide();
-        var day = Open(championship, Date, []);
+        var (club, championship, _) = ThreeASide();
+        var day = Open(club, championship, Date, []);
         day.Cancel();
 
         Assert.Throws<DomainException>(() => day.Reschedule(championship, new DateOnly(2026, 12, 27)));
@@ -298,8 +290,8 @@ public sealed class GameDayTests
     [Fact]
     public void AssignSides_WithTheLineupReady_KeepsCoachAndPartnerWhereTheyAre()
     {
-        var (championship, regulars) = ThreeASide();
-        var day = Open(championship, Date, []);
+        var (club, championship, regulars) = ThreeASide();
+        var day = Open(club, championship, Date, []);
         day.CloseList(championship, NoHistory);
         AssignEvenly(day);
         day.ChooseSide(championship, Side.B);
@@ -318,13 +310,13 @@ public sealed class GameDayTests
     [Fact]
     public void AssignSides_WithTheCoachReplaced_CountsTheWholeTeams()
     {
-        var (championship, regulars) = ThreeASide();
-        var substitute = AddSubstitute(championship, PlayerKind.FixedSubstitute);
-        var day = Open(championship, Date, []);
+        var (club, championship, regulars) = ThreeASide();
+        var substitute = club.Add(PlayerKind.FixedSubstitute);
+        var day = Open(club, championship, Date, []);
         day.CloseList(championship, NoHistory);
         AssignEvenly(day);
         day.ChooseSide(championship, Side.B);
-        day.ReplacePlayer(championship, EntryOf(day, regulars[0]), substitute, Date);
+        day.ReplacePlayer(club, EntryOf(day, regulars[0]), substitute, Date);
         Guid[] others = [.. regulars.Skip(2).Append(substitute).Select(id => EntryOf(day, id))];
 
         Assert.Throws<DomainException>(() => day.AssignSides([.. others.Take(2)], [.. others.Skip(2)]));
@@ -336,8 +328,8 @@ public sealed class GameDayTests
     [Fact]
     public void AssignSides_WithTheCoachIncluded_Throws()
     {
-        var (championship, _) = ThreeASide();
-        var day = Open(championship, Date, new HashSet<Guid>());
+        var (club, championship, _) = ThreeASide();
+        var day = Open(club, championship, Date, new HashSet<Guid>());
         day.CloseList(championship, NoHistory);
         var everyone = day.Entries.Select(e => e.Id).ToList();
 
@@ -347,8 +339,8 @@ public sealed class GameDayTests
     [Fact]
     public void AssignSides_Unbalanced_Throws()
     {
-        var (championship, regulars) = ThreeASide();
-        var day = Open(championship, Date, new HashSet<Guid>());
+        var (club, championship, regulars) = ThreeASide();
+        var day = Open(club, championship, Date, new HashSet<Guid>());
         day.CloseList(championship, NoHistory);
 
         Assert.Throws<DomainException>(() => day.AssignSides(
@@ -358,15 +350,15 @@ public sealed class GameDayTests
     [Fact]
     public void ReplacePlayer_NewPlayerTakesTheSameSide()
     {
-        var (championship, regulars) = ThreeASide();
-        var substitute = AddSubstitute(championship, PlayerKind.OccasionalSubstitute);
-        var day = Open(championship, Date, new HashSet<Guid>());
+        var (club, championship, regulars) = ThreeASide();
+        var substitute = club.Add(PlayerKind.OccasionalSubstitute);
+        var day = Open(club, championship, Date, new HashSet<Guid>());
         day.CloseList(championship, NoHistory);
         AssignEvenly(day);
         day.ChooseSide(championship, Side.A);
         var side = day.FindByPerson(regulars[2])!.Side;
 
-        day.ReplacePlayer(championship, EntryOf(day, regulars[2]), substitute, Date);
+        day.ReplacePlayer(club, EntryOf(day, regulars[2]), substitute, Date);
 
         Assert.Equal(side, day.FindByPerson(substitute)!.Side);
         Assert.False(day.FindByPerson(regulars[2])!.IsPlaying);
@@ -375,8 +367,8 @@ public sealed class GameDayTests
     [Fact]
     public void HiredGoalkeeper_PlaysButStaysOutOfTheRanking()
     {
-        var (championship, regulars) = ThreeASide();
-        var day = Open(championship, Date, new HashSet<Guid> { regulars[5] });
+        var (club, championship, regulars) = ThreeASide();
+        var day = Open(club, championship, Date, new HashSet<Guid> { regulars[5] });
         day.AddHiredGoalkeeper();
         day.CloseList(championship, NoHistory);
         AssignEvenly(day);
@@ -391,8 +383,8 @@ public sealed class GameDayTests
     [Fact]
     public void RegisterResult_DrawInVolleyball_Throws()
     {
-        var (championship, _) = ThreeASide();
-        var day = Open(championship, Date, new HashSet<Guid>());
+        var (club, championship, _) = ThreeASide();
+        var day = Open(club, championship, Date, new HashSet<Guid>());
         day.CloseList(championship, NoHistory);
         AssignEvenly(day);
         day.ChooseSide(championship, Side.A);
@@ -407,7 +399,7 @@ public sealed class GameDayTests
     [Fact]
     public void Ranking_FullTie_SharesThePlace_AndTheNextOneSkips()
     {
-        var (championship, regulars) = ThreeASide();
+        var (_, championship, regulars) = ThreeASide();
         var (a, b, c, d) = (regulars[0], regulars[1], regulars[2], regulars[3]);
         // a e c vencem; b e d perdem pelo mesmo saldo.
         var ranking = RankBy(RankingRule.Default, Finished(championship, Date, a, b, c, d));
@@ -419,7 +411,7 @@ public sealed class GameDayTests
     [Fact]
     public void Ranking_FollowsTheOrderOfTheCriteria()
     {
-        var (championship, regulars) = ThreeASide();
+        var (_, championship, regulars) = ThreeASide();
         var (a, b, c) = (regulars[0], regulars[1], regulars[2]);
         // a: 2 vitórias em 4 jogos. b: 1 vitória em 3. c: 1 vitória em 1.
         GameDay[] days =
@@ -442,7 +434,7 @@ public sealed class GameDayTests
     [Fact]
     public void Season_RankingRule_ChangesOnlyBeforeItStarts()
     {
-        var (championship, _) = ThreeASide();
+        var (_, championship, _) = ThreeASide();
         var (start, end) = (new DateOnly(2027, 2, 1), new DateOnly(2027, 6, 30));
         championship.AddSeason("2027", start, end);
         var season = championship.Seasons.Single(s => s.StartsOn == start);
@@ -466,7 +458,7 @@ public sealed class GameDayTests
     [Fact]
     public void Season_InvalidRankingRule_Throws()
     {
-        var (championship, _) = ThreeASide();
+        var (_, championship, _) = ThreeASide();
         void Add(RankingRule rule) => championship.AddSeason("2027", new DateOnly(2027, 2, 1), new DateOnly(2027, 6, 30), rule);
 
         Assert.Throws<DomainException>(() => Add(new([])));
@@ -477,7 +469,7 @@ public sealed class GameDayTests
     [Fact]
     public void Ranking_LastWin_BreaksTheTie_WhenChosen()
     {
-        var (championship, regulars) = ThreeASide();
+        var (_, championship, regulars) = ThreeASide();
         var (a, b, c, d) = (regulars[0], regulars[1], regulars[2], regulars[3]);
         // a e d empatam em pontos, jogos e saldo, mas d venceu por último. c tem os mesmos pontos com menos jogos.
         GameDay[] days = [Finished(championship, Date, a, b, c, d), Finished(championship, Date.AddDays(7), d, a)];
@@ -490,7 +482,7 @@ public sealed class GameDayTests
     [Fact]
     public void Ranking_RecentResults_BringsTheLastFiveFromOldestToNewest()
     {
-        var (championship, regulars) = ThreeASide();
+        var (_, championship, regulars) = ThreeASide();
         var (a, b) = (regulars[0], regulars[1]);
         // Primeiro da lista vence. O jogo mais antigo fica de fora, mesmo com os jogos fora de ordem.
         var ranking = IndividualRanking.Calculate(ScoringRule.Default, RankingRule.Default,
@@ -509,7 +501,7 @@ public sealed class GameDayTests
     [Fact]
     public void Ranking_RecentResults_AreTheLastGamesOfTheChampionship_EmptyForWhoMissedThem()
     {
-        var (championship, regulars) = ThreeASide();
+        var (_, championship, regulars) = ThreeASide();
         var (a, b, c) = (regulars[0], regulars[1], regulars[2]);
         // c só venceu o primeiro jogo, que já saiu dos cinco últimos, e perdeu o terceiro.
         var ranking = IndividualRanking.Calculate(ScoringRule.Default, RankingRule.Default,
@@ -529,7 +521,7 @@ public sealed class GameDayTests
     [Fact]
     public void Ballot_MostVoted_ReturnsEveryoneTiedAtTheTop()
     {
-        var (championship, regulars) = ThreeASide();
+        var (_, championship, regulars) = ThreeASide();
         var day = Finished(championship, Date, regulars[0], regulars[1], regulars[2]);
         var entries = regulars.Take(3).Select(id => EntryOf(day, id)).ToArray();
         GameBallot Vote(int voter, int best) => GameBallot.Cast(day, entries[voter], new Dictionary<Guid, int>(), entries[best], null);
@@ -548,7 +540,7 @@ public sealed class GameDayTests
     [Fact]
     public void Ballot_RejectsInvalidVotes()
     {
-        var (championship, regulars) = ThreeASide();
+        var (_, championship, regulars) = ThreeASide();
         var day = Finished(championship, Date, regulars[0], regulars[1]);
         var (voter, other) = (EntryOf(day, regulars[0]), EntryOf(day, regulars[1]));
         void Rejects(Dictionary<Guid, int> scores, Guid? best, Guid? worst) =>
@@ -567,12 +559,12 @@ public sealed class GameDayTests
     [Fact]
     public void Ballot_OnlyAfterTheGameEnds_AndClosesOnTheNextGame()
     {
-        var (championship, regulars) = ThreeASide();
-        var open = Open(championship, Date.AddDays(14), new HashSet<Guid>());
+        var (club, championship, regulars) = ThreeASide();
+        var open = Open(club, championship, Date.AddDays(14), new HashSet<Guid>());
         Assert.Throws<DomainException>(() => GameBallot.Cast(
             open, EntryOf(open, regulars[0]), new Dictionary<Guid, int>(), EntryOf(open, regulars[1]), null));
 
-        var cancelled = Open(championship, Date.AddDays(7), new HashSet<Guid>());
+        var cancelled = Open(club, championship, Date.AddDays(7), new HashSet<Guid>());
         cancelled.Cancel();
         var day = Finished(championship, Date, regulars[0], regulars[1]);
 
@@ -583,7 +575,7 @@ public sealed class GameDayTests
     [Fact]
     public void Ranking_RecentResults_TiedGameIsADraw()
     {
-        var (championship, regulars) = ThreeASide();
+        var (_, championship, regulars) = ThreeASide();
         var day = GameDay.Import(championship, Date, [new ImportedPlayer(regulars[0], PlayerKind.Regular, Side.A)], null, 0, null);
 
         var line = Assert.Single(IndividualRanking.Calculate(ScoringRule.Default, RankingRule.Default, [day]));
@@ -594,7 +586,7 @@ public sealed class GameDayTests
     [Fact]
     public void RecentAppearances_CountsOnlyTheLastGames()
     {
-        var (championship, regulars) = ThreeASide();
+        var (_, championship, regulars) = ThreeASide();
         GameDay[] days = [.. Enumerable.Range(0, 3).Select(i => Finished(championship, Date.AddDays(7 * i), regulars[0], regulars[i + 1]))];
 
         var recent = IndividualRanking.RecentAppearances(days, 2);

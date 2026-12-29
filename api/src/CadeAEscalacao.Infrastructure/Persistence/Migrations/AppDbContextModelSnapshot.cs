@@ -1179,7 +1179,7 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_championships_clubs_club_id");
 
-                    b.OwnsMany("CadeAEscalacao.Domain.Championships.FormerPlayer", "FormerPlayers", b1 =>
+                    b.OwnsMany("CadeAEscalacao.Domain.Championships.CoachTurn", "CoachTurns", b1 =>
                         {
                             b1.Property<Guid>("Id")
                                 .HasColumnType("uuid")
@@ -1189,47 +1189,36 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                                 .HasColumnType("uuid")
                                 .HasColumnName("championship_id");
 
-                            b1.Property<string>("Kind")
-                                .IsRequired()
-                                .HasMaxLength(40)
-                                .HasColumnType("character varying(40)")
-                                .HasColumnName("kind");
+                            b1.Property<int>("Order")
+                                .HasColumnType("integer")
+                                .HasColumnName("order");
 
                             b1.Property<Guid>("PersonId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("person_id");
 
-                            b1.Property<string>("Positions")
-                                .IsRequired()
-                                .HasColumnType("text")
-                                .HasColumnName("positions");
-
-                            b1.Property<int?>("Rating")
-                                .HasColumnType("integer")
-                                .HasColumnName("rating");
-
                             b1.HasKey("Id")
-                                .HasName("pk_championship_former_players");
+                                .HasName("pk_championship_coach_turns");
 
                             b1.HasIndex("PersonId")
-                                .HasDatabaseName("ix_championship_former_players_person_id");
+                                .HasDatabaseName("ix_championship_coach_turns_person_id");
 
                             b1.HasIndex("ChampionshipId", "PersonId")
                                 .IsUnique()
-                                .HasDatabaseName("ix_championship_former_players_championship_id_person_id");
+                                .HasDatabaseName("ix_championship_coach_turns_championship_id_person_id");
 
-                            b1.ToTable("championship_former_players", "app");
+                            b1.ToTable("championship_coach_turns", "app");
 
                             b1.WithOwner()
                                 .HasForeignKey("ChampionshipId")
-                                .HasConstraintName("fk_championship_former_players_championships_championship_id");
+                                .HasConstraintName("fk_championship_coach_turns_championships_championship_id");
 
                             b1.HasOne("CadeAEscalacao.Domain.People.Person", null)
                                 .WithMany()
                                 .HasForeignKey("PersonId")
                                 .OnDelete(DeleteBehavior.Restrict)
                                 .IsRequired()
-                                .HasConstraintName("fk_championship_former_players_people_person_id");
+                                .HasConstraintName("fk_championship_coach_turns_people_person_id");
                         });
 
                     b.OwnsMany("CadeAEscalacao.Domain.Championships.PlayerPair", "Pairs", b1 =>
@@ -1283,63 +1272,6 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                                 .HasConstraintName("fk_championship_pairs_people_second_id");
                         });
 
-                    b.OwnsMany("CadeAEscalacao.Domain.Championships.RosterPlayer", "Roster", b1 =>
-                        {
-                            b1.Property<Guid>("Id")
-                                .HasColumnType("uuid")
-                                .HasColumnName("id");
-
-                            b1.Property<Guid>("ChampionshipId")
-                                .HasColumnType("uuid")
-                                .HasColumnName("championship_id");
-
-                            b1.Property<string>("Kind")
-                                .IsRequired()
-                                .HasMaxLength(40)
-                                .HasColumnType("character varying(40)")
-                                .HasColumnName("kind");
-
-                            b1.Property<Guid>("PersonId")
-                                .HasColumnType("uuid")
-                                .HasColumnName("person_id");
-
-                            b1.Property<string>("Positions")
-                                .IsRequired()
-                                .HasColumnType("text")
-                                .HasColumnName("positions");
-
-                            b1.Property<int?>("Rating")
-                                .HasColumnType("integer")
-                                .HasColumnName("rating");
-
-                            b1.Property<int?>("RotationOrder")
-                                .HasColumnType("integer")
-                                .HasColumnName("rotation_order");
-
-                            b1.HasKey("Id")
-                                .HasName("pk_championship_players");
-
-                            b1.HasIndex("PersonId")
-                                .HasDatabaseName("ix_championship_players_person_id");
-
-                            b1.HasIndex("ChampionshipId", "PersonId")
-                                .IsUnique()
-                                .HasDatabaseName("ix_championship_players_championship_id_person_id");
-
-                            b1.ToTable("championship_players", "app");
-
-                            b1.WithOwner()
-                                .HasForeignKey("ChampionshipId")
-                                .HasConstraintName("fk_championship_players_championships_championship_id");
-
-                            b1.HasOne("CadeAEscalacao.Domain.People.Person", null)
-                                .WithMany()
-                                .HasForeignKey("PersonId")
-                                .OnDelete(DeleteBehavior.Restrict)
-                                .IsRequired()
-                                .HasConstraintName("fk_championship_players_people_person_id");
-                        });
-
                     b.OwnsMany("CadeAEscalacao.Domain.Championships.Season", "Seasons", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -1390,11 +1322,9 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                                 .HasConstraintName("fk_championship_seasons_championships_championship_id");
                         });
 
-                    b.Navigation("FormerPlayers");
+                    b.Navigation("CoachTurns");
 
                     b.Navigation("Pairs");
-
-                    b.Navigation("Roster");
 
                     b.Navigation("Seasons");
                 });
@@ -1411,9 +1341,24 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                                 .HasColumnType("uuid")
                                 .HasColumnName("club_id");
 
+                            b1.Property<string>("Kind")
+                                .IsRequired()
+                                .HasMaxLength(40)
+                                .HasColumnType("character varying(40)")
+                                .HasColumnName("kind");
+
                             b1.Property<Guid>("PersonId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("person_id");
+
+                            b1.Property<string>("Positions")
+                                .IsRequired()
+                                .HasColumnType("text")
+                                .HasColumnName("positions");
+
+                            b1.Property<int?>("Rating")
+                                .HasColumnType("integer")
+                                .HasColumnName("rating");
 
                             b1.Property<string>("Role")
                                 .IsRequired()
@@ -1472,6 +1417,59 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                             b1.WithOwner()
                                 .HasForeignKey("ClubId")
                                 .HasConstraintName("fk_club_skills_clubs_club_id");
+                        });
+
+                    b.OwnsMany("CadeAEscalacao.Domain.Clubs.FormerMember", "FormerMembers", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<Guid>("ClubId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("club_id");
+
+                            b1.Property<string>("Kind")
+                                .IsRequired()
+                                .HasMaxLength(40)
+                                .HasColumnType("character varying(40)")
+                                .HasColumnName("kind");
+
+                            b1.Property<Guid>("PersonId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("person_id");
+
+                            b1.Property<string>("Positions")
+                                .IsRequired()
+                                .HasColumnType("text")
+                                .HasColumnName("positions");
+
+                            b1.Property<int?>("Rating")
+                                .HasColumnType("integer")
+                                .HasColumnName("rating");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_club_former_members");
+
+                            b1.HasIndex("PersonId")
+                                .HasDatabaseName("ix_club_former_members_person_id");
+
+                            b1.HasIndex("ClubId", "PersonId")
+                                .IsUnique()
+                                .HasDatabaseName("ix_club_former_members_club_id_person_id");
+
+                            b1.ToTable("club_former_members", "app");
+
+                            b1.WithOwner()
+                                .HasForeignKey("ClubId")
+                                .HasConstraintName("fk_club_former_members_clubs_club_id");
+
+                            b1.HasOne("CadeAEscalacao.Domain.People.Person", null)
+                                .WithMany()
+                                .HasForeignKey("PersonId")
+                                .OnDelete(DeleteBehavior.Restrict)
+                                .IsRequired()
+                                .HasConstraintName("fk_club_former_members_people_person_id");
                         });
 
                     b.OwnsMany("CadeAEscalacao.Domain.Clubs.JoinRequest", "JoinRequests", b1 =>
@@ -1549,6 +1547,8 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                                 .IsRequired()
                                 .HasConstraintName("fk_club_invitations_people_person_id");
                         });
+
+                    b.Navigation("FormerMembers");
 
                     b.Navigation("Invitations");
 

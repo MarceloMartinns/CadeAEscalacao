@@ -1,4 +1,4 @@
-using CadeAEscalacao.Domain.Championships;
+using CadeAEscalacao.Domain.Common;
 
 namespace CadeAEscalacao.Domain.GameDays;
 

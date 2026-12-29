@@ -1,7 +1,9 @@
+using CadeAEscalacao.Application.Championships;
 using CadeAEscalacao.Application.Clubs;
 using CadeAEscalacao.Application.Home;
 using CadeAEscalacao.Application.People;
 using CadeAEscalacao.Domain.Clubs;
+using CadeAEscalacao.Domain.Common;
 
 namespace CadeAEscalacao.Api.Endpoints;
 
@@ -9,6 +11,10 @@ namespace CadeAEscalacao.Api.Endpoints;
 internal sealed record CreatedId(Guid Id);
 
 internal sealed record NameRequest(string Name);
+
+internal sealed record NewPlayerRequest(string Name, PlayerKind Kind = PlayerKind.OccasionalSubstitute);
+
+internal sealed record RegularsRequest(IReadOnlyList<Guid> PersonIds);
 
 internal sealed record PersonIdRequest(Guid PersonId);
 
@@ -63,8 +69,13 @@ internal static class ClubEndpoints
         club.MapPut("/crest", (Guid clubId, Stream image, ClubService service, CancellationToken ct) => service.SetCrestAsync(clubId, image, ct));
         club.MapDelete("/crest", (Guid clubId, ClubService service, CancellationToken ct) => service.RemoveCrestAsync(clubId, ct));
 
-        club.MapPost("/members", async (Guid clubId, NameRequest request, ClubService service, CancellationToken ct) =>
-            new CreatedId(await service.AddPersonWithoutAccountAsync(clubId, request.Name, ct)));
+        club.MapPost("/members", async (Guid clubId, NewPlayerRequest request, ClubService service, CancellationToken ct) =>
+            new CreatedId(await service.AddPersonWithoutAccountAsync(clubId, request.Name, request.Kind, ct)));
+        club.MapPut("/members/{personId:guid}", (Guid clubId, Guid personId, MemberRequest request, ClubService service, CancellationToken ct) =>
+            service.UpdateMemberAsync(clubId, personId, request, ct));
+        club.MapGet("/profiles", (Guid clubId, PlayerProfileService service, CancellationToken ct) => service.ListByClubAsync(clubId, ct));
+        club.MapPut("/regulars", (Guid clubId, RegularsRequest request, ClubService service, CancellationToken ct) =>
+            service.SetRegularsAsync(clubId, request.PersonIds, ct));
         club.MapDelete("/members/{personId:guid}", (Guid clubId, Guid personId, ClubService service, CancellationToken ct) =>
             service.RemoveMemberAsync(clubId, personId, ct));
         club.MapPut("/members/{personId:guid}/vice-president",

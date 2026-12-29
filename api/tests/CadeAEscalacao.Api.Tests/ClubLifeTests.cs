@@ -87,24 +87,23 @@ public sealed class ClubLifeTests : IDisposable
     }
 
     [Fact]
-    public async Task Bets_SeasonWinnerIsSomeoneFromTheRoster_AndCanBeWithdrawnWhileOpen()
+    public async Task Bets_SeasonWinnerIsAMember_AndCanBeWithdrawnWhileOpen()
     {
         var (ana, bia, clubId) = await ClubWithTwoAsync();
         var championshipId = await ana.CreateAsync($"/api/clubs/{clubId}/championships", new CreateChampionshipRequest(
             new ChampionshipRequest("Domingo", Modality.Futsal, 3, DayOfWeek.Sunday, new TimeOnly(9, 0), null, ScoringRule.Default, new(SubstituteOrder.SignUp)),
             new SeasonRequest("Temporada 2090", new DateOnly(2090, 1, 1), new DateOnly(2090, 12, 31))));
         var anaId = (await ana.GetAsync<MeResponse>("/api/me")).PersonId!.Value;
-        await ana.PostAsync($"/api/championships/{championshipId}/players", new { personId = anaId, kind = "Regular" });
         var seasonId = (await ana.GetAsync<ChampionshipDetails>($"/api/championships/{championshipId}")).Seasons.Single().Id;
         var url = $"/api/clubs/{clubId}/bets/seasons/{seasonId}";
 
-        var notInRoster = await bia.Http.PutAsJsonAsync(url, new { pick = Guid.NewGuid().ToString(), amount = 10 }, ApiFactory.JsonOptions);
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, notInRoster.StatusCode);
+        var outsider = await bia.Http.PutAsJsonAsync(url, new { pick = Guid.NewGuid().ToString(), amount = 10 }, ApiFactory.JsonOptions);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, outsider.StatusCode);
         await bia.PutAsync(url, new { pick = anaId.ToString(), amount = 250 });
 
         var market = Assert.Single((await bia.GetAsync<ClubBets>($"/api/clubs/{clubId}/bets")).Markets);
         Assert.True(market is { Kind: BetMarketKind.Season, Title: "Quem termina em 1º: Domingo", Status: BetMarketStatus.Open, Pool: 250 });
-        // A Bia entrou no clube antes do campeonato existir e está no elenco também.
+        Assert.Equal(["Ana", "Bia"], market.Options.Select(o => o.Label).Order());
         Assert.Contains(market.Options, o => o is { Label: "Ana", Stake: 250, Bettors: 1 });
 
         await bia.DeleteAsync(url);

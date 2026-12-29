@@ -21,7 +21,7 @@ export function CompetitionsTab({ club, isBoard }: ClubTabProps) {
 
   return (
     <>
-      <Columns>
+      <Columns equal>
       <Section
         title="Individuais"
         icon="person"
@@ -29,10 +29,10 @@ export function CompetitionsTab({ club, isBoard }: ClubTabProps) {
         actions={isBoard && <Button onClick={() => setCreating('individual')}>Criar individual</Button>}
       >
         <Async query={individual}>
-          {(list) => list.length === 0 ? <EmptyState icon={<TemplateIcon name="trophy" size="inherit" />} message="Nenhum campeonato individual" description={isBoard ? 'Crie o primeiro e monte o elenco.' : 'A diretoria do clube ainda não criou nenhum.'} /> : (
+          {(list) => list.length === 0 ? <EmptyState icon={<TemplateIcon name="trophy" size="inherit" />} message="Nenhum campeonato individual" description={isBoard ? 'Crie o primeiro: os membros do clube já podem jogar.' : 'A diretoria do clube ainda não criou nenhum.'} /> : (
             <CardGrid>
               {list.map((item) => (
-                <LinkCard key={item.id} href={`/campeonatos/${item.id}`} icon="trophy" title={item.name} subtitle={`${modalityLabel[item.modality]} · ${item.rosterCount} no elenco`} />
+                <LinkCard key={item.id} href={`/campeonatos/${item.id}`} icon="trophy" title={item.name} subtitle={modalityLabel[item.modality]} />
               ))}
             </CardGrid>
           )}
@@ -61,8 +61,8 @@ export function CompetitionsTab({ club, isBoard }: ClubTabProps) {
       {creating === 'individual' && (
         <ChampionshipForm {...form} modalities={club.profile.modalities} onCreate={(body) => void run(async () => {
           const { id } = await api.post<CreatedId>(`/api/clubs/${club.id}/championships`, body)
-          navigate(`/campeonatos/${id}?aba=elenco`)
-        }, 'Campeonato criado. Agora monte o elenco.')} />
+          navigate(`/campeonatos/${id}`)
+        }, 'Campeonato criado. Os membros do clube já podem jogar.')} />
       )}
       {creating === 'team' && (
         <TournamentForm {...form} isInternal modalities={club.profile.modalities} onSubmit={(body) => void run(async () => {

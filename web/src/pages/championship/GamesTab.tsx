@@ -41,12 +41,12 @@ export function GamesTab({ championship }: ChampionshipTabProps) {
   const [chosenCoach, setChosenCoach] = useState<string | null>(null)
   // No celular, professor e situação vão para as outras colunas: o botão precisa aparecer sem rolar para o lado.
   const isNarrow = useMediaQuery('(max-width: 599px)')
-  const regulars = championship.roster.filter((p) => p.kind === 'Regular')
+  const regulars = championship.players.filter((p) => p.kind === 'Regular')
 
   // O rodízio sugere o professor; quem avisou que não vai sai das opções.
   const available = regulars.filter(({ person }) => !absent.includes(person.id))
   const coachId = available.some(({ person }) => person.id === chosenCoach) ? chosenCoach : championship.rotation.find((id) => !absent.includes(id)) ?? null
-  const partner = available.find(({ person }) => person.id === championship.roster.find((p) => p.person.id === coachId)?.partnerId)
+  const partner = available.find(({ person }) => person.id === championship.players.find((p) => p.person.id === coachId)?.partnerId)
 
   const status = (game: GameDaySummary) => <Chip label={gameStatusLabel[game.status]} color={game.status === 'Finished' || game.status === 'Cancelled' ? 'neutral' : 'success'} />
   const wideColumns: DataTableColumn<GameDaySummary>[] = [
@@ -65,7 +65,7 @@ export function GamesTab({ championship }: ChampionshipTabProps) {
   return (
     <Section title="Jogos" icon="calendar" actions={championship.isBoard && <Button disabled={regulars.length === 0} onClick={() => setOpening(true)}>Abrir lista de jogo</Button>}>
       <Async query={games}>
-        {(list) => list.length === 0 ? <EmptyState icon={<TemplateIcon name="calendar" size="inherit" />} message="Nenhum jogo ainda" description={championship.isBoard && regulars.length === 0 ? 'Coloque mensalistas no elenco antes de abrir a primeira lista.' : undefined} /> : (
+        {(list) => list.length === 0 ? <EmptyState icon={<TemplateIcon name="calendar" size="inherit" />} message="Nenhum jogo ainda" description={championship.isBoard && regulars.length === 0 ? 'Defina os mensalistas na aba Membros do clube antes de abrir a primeira lista.' : undefined} /> : (
           <DataTable
             rows={list}
             getRowId={(game) => game.id}

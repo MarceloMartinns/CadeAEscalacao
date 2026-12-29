@@ -10,7 +10,8 @@ import { SkillProfile } from './SkillProfile'
 /** Onde a ficha é vista: o campeonato define a modalidade e a temporada define a média dos jogos. */
 export interface ProfileScope {
   clubId: string
-  championshipId: string
+  /** Sem ele, a ficha é a do clube, com a temporada atual de todos os campeonatos. */
+  championshipId?: string
   /** Sem ela, vale a temporada atual. */
   seasonId?: string
 }
@@ -27,7 +28,7 @@ interface PlayerProfileProps extends ProfileScope {
 export function PlayerProfile({ clubId, championshipId, seasonId, person, children }: PlayerProfileProps) {
   const club = useGet<ClubDetails>(`/api/clubs/${clubId}`)
   const votes = useGet<PersonSkills[]>(`/api/clubs/${clubId}/votes`)
-  const season = useGet<SeasonProfiles>(`/api/championships/${championshipId}/profiles${seasonId ? `?seasonId=${seasonId}` : ''}`)
+  const season = useGet<SeasonProfiles>(championshipId ? `/api/championships/${championshipId}/profiles${seasonId ? `?seasonId=${seasonId}` : ''}` : `/api/clubs/${clubId}/profiles`)
   return (
     <Async query={club}>{({ skills }) => (
       <Async query={votes}>{(people) => (

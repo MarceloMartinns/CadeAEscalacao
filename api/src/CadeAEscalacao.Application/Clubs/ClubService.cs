@@ -39,7 +39,10 @@ public sealed class ClubRequestValidator : AbstractValidator<ClubRequest>
 
 public sealed record ClubSummary(Guid Id, ClubRequest Profile, string? CrestUrl, int MemberCount, ClubRole? MyRole, bool HasPendingRequest);
 
-public sealed record ClubMemberDto(PersonDto Person, ClubRole Role);
+/// <param name="Rating">Nota da diretoria. Nula para quem não é da diretoria.</param>
+public sealed record ClubMemberDto(PersonDto Person, ClubRole Role, PlayerKind Kind, IReadOnlyList<Position> Positions, int? Rating);
+
+public sealed record MemberRequest(PlayerKind Kind, IReadOnlyList<Position> Positions, int? Rating);
 
 public sealed record JoinRequestDto(Guid Id, PersonDto Person);
 
@@ -57,6 +60,7 @@ public sealed record ClubDetails(
     Guid MyId,
     ClubRole MyRole,
     IReadOnlyList<ClubMemberDto> Members,
+    IReadOnlyList<Position> AvailablePositions,
     IReadOnlyList<SkillDto> Skills,
     IReadOnlyList<JoinRequestDto> JoinRequests,
     IReadOnlyList<ClubInvitationDto> Invitations);
@@ -100,7 +104,8 @@ public sealed class ClubService(
             club.Members.Select(m => m.PersonId).Concat(requests.Select(r => r.PersonId)).Concat(invitations.Select(i => i.PersonId)), images, ct);
         return new ClubDetails(
             club.Id, ClubRequest.From(club), club.ContactFor(me), CrestUrl(club), me, club.RoleOf(me)!.Value,
-            [.. club.Members.Select(m => new ClubMemberDto(names[m.PersonId], m.Role)).OrderByDescending(m => m.Role).ThenBy(m => m.Person.Name)],
+            [.. club.Members.Select(m => new ClubMemberDto(names[m.PersonId], m.Role, m.Kind, m.Positions, club.IsBoard(me) ? m.Rating : null)).OrderByDescending(m => m.Role).ThenBy(m => m.Person.Name)],
+            club.AvailablePositions,
             [.. club.Skills.Select(s => new SkillDto(s.Id, s.Name))],
             [.. requests.Select(r => new JoinRequestDto(r.Id, names[r.PersonId]))],
             [.. invitations.Select(i => new ClubInvitationDto(i.Id, names[i.PersonId])).OrderBy(i => i.Person.Name)]);
@@ -149,13 +154,14 @@ public sealed class ClubService(
     }
 
     /// <summary>Cria alguém que joga mas ainda não tem conta.</summary>
-    public async Task<Guid> AddPersonWithoutAccountAsync(Guid clubId, string nickname, CancellationToken ct)
+    public async Task<Guid> AddPersonWithoutAccountAsync(Guid clubId, string nickname, PlayerKind kind, CancellationToken ct)
     {
         var (club, _) = await access.BoardAsync(clubId, ct);
         var person = Person.CreateWithoutAccount(nickname);
         people.Add(person);
         club.AddMember(person.Id);
-        await JoinRostersAsync(clubId, person.Id, ct);
+        club.UpdateMember(person.Id, kind, [], null);
+        await UpdateChampionshipsAsync(club, ct);
         await unitOfWork.SaveAsync(ct);
         return person.Id;
     }
@@ -185,7 +191,7 @@ public sealed class ClubService(
         var joined = club.Invite(personId);
         if (joined)
         {
-            await JoinRostersAsync(clubId, personId, ct);
+            await UpdateChampionshipsAsync(club, ct);
         }
 
         await unitOfWork.SaveAsync(ct);
@@ -209,7 +215,7 @@ public sealed class ClubService(
         if (accept)
         {
             club.AcceptInvitation(me);
-            await JoinRostersAsync(clubId, me, ct);
+            await UpdateChampionshipsAsync(club, ct);
         }
         else
         {
@@ -220,8 +226,8 @@ public sealed class ClubService(
     }
 
     /// <summary>
-    /// Tira do clube, dos elencos e das equipes. O histórico de jogos continua, e quem voltar ao clube
-    /// volta também aos elencos como estava.
+    /// Tira do clube, das duplas e das equipes. O histórico de jogos continua, e quem voltar ao clube
+    /// volta com o tipo, as posições e a nota de antes.
     /// </summary>
     public async Task RemoveMemberAsync(Guid clubId, Guid personId, CancellationToken ct)
     {
@@ -235,13 +241,7 @@ public sealed class ClubService(
         }
 
         club.RemoveMember(personId);
-        foreach (var championship in await championships.ListByClubsAsync([clubId], ct))
-        {
-            if (championship.FindPlayer(personId) is not null)
-            {
-                championship.RemovePlayer(personId);
-            }
-        }
+        await UpdateChampionshipsAsync(club, ct);
 
         foreach (var tournament in await tournaments.ListInternalAsync(clubId, ct))
         {
@@ -250,6 +250,13 @@ public sealed class ClubService(
 
         await unitOfWork.SaveAsync(ct);
     }
+
+    /// <summary>Muda o tipo, as posições e a nota. Vale em todos os campeonatos individuais do clube.</summary>
+    public Task UpdateMemberAsync(Guid clubId, Guid personId, MemberRequest request, CancellationToken ct) =>
+        ManagePlayersAsync(clubId, club => club.UpdateMember(personId, request.Kind, request.Positions, request.Rating), ct);
+
+    public Task SetRegularsAsync(Guid clubId, IReadOnlyCollection<Guid> personIds, CancellationToken ct) =>
+        ManagePlayersAsync(clubId, club => club.SetRegulars(personIds), ct);
 
     public Task SetVicePresidentAsync(Guid clubId, Guid personId, bool isVice, CancellationToken ct) =>
         AsPresidentAsync(clubId, club =>
@@ -308,7 +315,7 @@ public sealed class ClubService(
         {
             var personId = club.GetJoinRequest(requestId).PersonId;
             club.ApproveJoinRequest(requestId);
-            await JoinRostersAsync(clubId, personId, ct);
+            await UpdateChampionshipsAsync(club, ct);
         }
 
         await unitOfWork.SaveAsync(ct);
@@ -339,24 +346,22 @@ public sealed class ClubService(
     private ClubSummary Summary(Club club, Guid me) =>
         new(club.Id, ClubRequest.From(club), CrestUrl(club), club.Members.Count, club.RoleOf(me), club.JoinRequests.Any(r => r.PersonId == me));
 
-    /// <summary>Registros sem conta pertencem a um só clube, então basta trocar a pessoa no que é dele.</summary>
-    /// <summary>Quem entra no clube entra também no elenco de cada campeonato dele.</summary>
-    private async Task JoinRostersAsync(Guid clubId, Guid personId, CancellationToken ct)
+    /// <summary>
+    /// Leva o que mudou nos membros às duplas, ao rodízio e aos jogos abertos. Chame sempre que alguém entrar, sair ou mudar de tipo.
+    /// </summary>
+    private async Task UpdateChampionshipsAsync(Club club, CancellationToken ct)
     {
-        foreach (var championship in await championships.ListByClubsAsync([clubId], ct))
+        foreach (var championship in await championships.ListByClubsAsync([club.Id], ct))
         {
-            if (!championship.Join(personId))
-            {
-                continue;
-            }
-
+            championship.FollowMembers(club);
             foreach (var day in await gameDays.ListOpenAsync(championship.Id, ct))
             {
-                day.FollowRoster(championship);
+                day.FollowMembers(club, championship);
             }
         }
     }
 
+    /// <summary>Registros sem conta pertencem a um só clube, então basta trocar a pessoa no que é dele.</summary>
     private async Task MergeAsync(Club club, Guid guestId, Guid accountId, CancellationToken ct)
     {
         var guest = await people.GetAsync(guestId, ct);
@@ -418,6 +423,14 @@ public sealed class ClubService(
         }
 
         people.Remove(guest);
+    }
+
+    private async Task ManagePlayersAsync(Guid clubId, Action<Club> change, CancellationToken ct)
+    {
+        var (club, _) = await access.BoardAsync(clubId, ct);
+        change(club);
+        await UpdateChampionshipsAsync(club, ct);
+        await unitOfWork.SaveAsync(ct);
     }
 
     private async Task AsBoardAsync(Guid clubId, Action<Club> change, CancellationToken ct)

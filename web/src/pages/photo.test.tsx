@@ -1,7 +1,7 @@
 import { screen, waitFor } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { Me } from '../api/types'
-import { ana, bia, championship, clubDetails, gameDay, gameEntry, me } from '../test/fixtures'
+import { ana, bia, championship, clubDetails, gameDay, gameEntry, me, member } from '../test/fixtures'
 import { button, chooseFile, openSite, signIn } from '../test/render'
 import { Problem, sentImage, serve, writes } from '../test/server'
 
@@ -66,7 +66,7 @@ describe('foto do usuário', () => {
     serve({
       'GET /api/game-days/g1': gameDay({ playing: [gameEntry(withPhoto), gameEntry(bia)] }),
       'GET /api/championships/k1': championship(),
-      'GET /api/clubs/c1': { ...clubDetails(), members: [{ person: withPhoto, role: 'President' }] },
+      'GET /api/clubs/c1': { ...clubDetails(), members: [member(withPhoto, { role: 'President' })] },
     })
     const user = openSite('/jogos/g1')
     await screen.findByRole('list', { name: /^Vão jogar/ })

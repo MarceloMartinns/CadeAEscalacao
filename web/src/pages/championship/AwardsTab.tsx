@@ -129,10 +129,7 @@ function ByMonth({ kind, games, people, colorOf }: { kind: AwardKind; games: Gam
 
   return (
     <Panel title={`${titles[kind]} mês a mês`}>
-      {/* A tabela do gráfico para leitores de tela é larga: sem isto, a página rolaria para o lado no celular. */}
-      <Box sx={{ position: 'relative', overflow: 'hidden' }}>
-        <Chart title={`${titles[kind]} mês a mês`} type="bar" stacked legend labels={months.map((m) => m.label)} series={series} chartHeight={280} formatValue={(value) => (value !== null && Number.isInteger(value) ? String(value) : '')} />
-      </Box>
+      <Chart title={`${titles[kind]} mês a mês`} type="bar" stacked legend labels={months.map((m) => m.label)} series={series} chartHeight={280} formatValue={(value) => (value !== null && Number.isInteger(value) ? String(value) : '')} />
     </Panel>
   )
 }

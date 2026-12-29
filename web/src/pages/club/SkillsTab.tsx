@@ -18,7 +18,7 @@ export function SkillsTab({ club, isBoard }: ClubTabProps) {
   return (
     <>
       <Section
-        title="Avaliação do elenco" icon="star" description="Cada membro dá nota de 1 a 5. O voto é secreto; todos veem só a média."
+        title="Avaliação dos membros" icon="star" description="Cada membro dá nota de 1 a 5. O voto é secreto; todos veem só a média."
         actions={isBoard && <Button aria-haspopup="dialog" onClick={() => setIsDefining(true)}>Definir atributos</Button>}
       >
         <Async query={votes}>

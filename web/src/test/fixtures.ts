@@ -1,6 +1,6 @@
 import type {
-  ChampionshipDetails, ClubDetails, ClubProfile, ClubRole, ClubSummary, Friendly, GameDayDetails, GameDaySummary, GameEntry, GameVoting, HomeFriendly, Me, NotificationSettings, Person,
-  PlayerProfile, RankingRow, RosterPlayer, VotingEntry,
+  ChampionshipDetails, ChampionshipPlayer, ClubDetails, ClubMember, ClubProfile, ClubRole, ClubSummary, Friendly, GameDayDetails, GameDaySummary, GameEntry, GameVoting, HomeFriendly, Me, NotificationSettings, Person,
+  PlayerProfile, RankingRow, VotingEntry,
 } from '../api/types'
 
 /** Dados fictícios no formato da API. Cada função aceita só o que o teste quer mudar. */
@@ -39,11 +39,13 @@ export const clubSummary = (role: ClubRole = 'President', profile = clubProfile(
   id: 'c1', profile, crestUrl: null, memberCount: 6, myRole: role, hasPendingRequest: false,
 })
 
+export const member = (who: Person, change: Partial<ClubMember> = {}): ClubMember => ({ person: who, role: 'Member', kind: 'Regular', positions: [], rating: null, ...change })
+
 export const clubDetails = (role: ClubRole = 'President', profile = clubProfile()): ClubDetails => ({
-  id: 'c1', profile, contact: { pixKey: null, contact: null, isContactHidden: false }, crestUrl: null, myId: ana.id, myRole: role, skills: [], joinRequests: [], invitations: [], members: [{ person: ana, role }],
+  id: 'c1', profile, contact: { pixKey: null, contact: null, isContactHidden: false }, crestUrl: null, myId: ana.id, myRole: role, skills: [], joinRequests: [], invitations: [], members: [member(ana, { role })], availablePositions: ['Goalkeeper', 'Ala', 'Setter'],
 })
 
-const player = (who: Person): RosterPlayer => ({ person: who, kind: 'Regular', positions: ['Ala'], rating: null, partnerId: null, rotationOrder: null })
+const player = (who: Person): ChampionshipPlayer => ({ person: who, kind: 'Regular', positions: ['Ala'], rating: null, partnerId: null })
 
 export const championship = (change: Partial<ChampionshipDetails> = {}): ChampionshipDetails => ({
   id: 'k1', clubId: 'c1', clubName: 'Clube Aurora', isBoard: true, isPresident: true, myId: ana.id,
@@ -53,7 +55,7 @@ export const championship = (change: Partial<ChampionshipDetails> = {}): Champio
     substitutes: { order: 'SignUp', fixedFirst: true, recentGames: 10 },
     teamA: { name: null, color: null }, teamB: { name: null, color: null },
   },
-  allowsDraw: true, availablePositions: ['Ala'], roster: [ana, bia, caio, davi, enzo, fabi].map(player), pairs: [], rotation: [ana.id],
+  allowsDraw: true, players: [ana, bia, caio, davi, enzo, fabi].map(player), pairs: [], rotation: [ana.id],
   seasons: [{ id: 's1', name: 'Temporada 2026', startsOn: '2026-01-01', endsOn: '2026-12-31', ranking: { criteria: ['Points', 'Games', 'Difference'], minimumGames: 5 }, hasStarted: true }],
   ...change,
 })

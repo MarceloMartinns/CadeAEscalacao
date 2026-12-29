@@ -50,7 +50,7 @@ public sealed class HomeService(
     {
         var me = await access.MyIdAsync(ct);
         var myClubs = (await clubs.ListByMemberAsync(me, ct)).ToDictionary(c => c.Id);
-        var mine = (await championships.ListByClubsAsync([.. myClubs.Keys], ct)).Where(c => c.FindPlayer(me) is not null).ToList();
+        var mine = await championships.ListByClubsAsync([.. myClubs.Keys], ct);
         var days = (await gameDays.ListByChampionshipsAsync([.. mine.Select(c => c.Id)], ct)).ToLookup(d => d.ChampionshipId);
         var today = clock.Today();
 

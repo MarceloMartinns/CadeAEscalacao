@@ -1,18 +1,21 @@
 import Box from '@mui/material/Box'
-import { Button, Chip, SearchField, Select, TextField, Typography } from '@tessera-ts/assets'
+import Stack from '@mui/material/Stack'
+import { Button, Rating, SearchField, Select, TextField, Typography } from '@tessera-ts/assets'
 import { useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, useAction } from '../../api/client'
-import type { Person } from '../../api/types'
+import type { ClubMember, Person } from '../../api/types'
 import { FormDrawer } from '../../components/SideDrawer'
 import { Row, Rows, Section } from '../../components/Section'
-import { roleLabel } from '../../lib/labels'
 import { matchesSearch } from '../../lib/search'
 import { AddPlayerDrawer } from './AddPlayerDrawer'
 import type { ClubTabProps } from './ClubPage'
+import { MemberForm, RegularsForm } from './MemberForms'
+import { MembersTable } from './MembersTable'
 
 type Dialog =
-  | { kind: 'add' | 'delete' }
+  | { kind: 'add' | 'delete' | 'regulars' }
+  | { kind: 'edit'; member: ClubMember }
   | { kind: 'remove' | 'transfer'; person: Person }
   | { kind: 'approve'; person: Person; requestId: string }
 
@@ -35,6 +38,33 @@ export function MembersTab({ club, isBoard }: ClubTabProps) {
   }
   const submit = async (action: () => Promise<unknown>, message: string) => {
     if (await run(action, message)) setDialog(null)
+  }
+  /** O que a diretoria faz com o membro, no pé da ficha dele. */
+  function memberActions(member: ClubMember) {
+    const { person, role, rating } = member
+    if (!isBoard) return null
+    const canRemove = person.id !== club.myId && role !== 'President' && (role === 'Member' || isPresident)
+    return (
+      <Stack direction="row" sx={{ gap: 1, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' }}>
+        {rating !== null && <Box sx={{ mr: 'auto' }}><Typography fontSize={12} textColor="text.secondary">Nota da diretoria</Typography><Rating label="Nota da diretoria" hideLabel readOnly size="small" value={rating} /></Box>}
+        {canRemove && <Button size="small" variant="text" textColor="error.main" aria-label={`Remover ${person.name}`} onClick={() => open({ kind: 'remove', person })}>Remover</Button>}
+        {isPresident && role !== 'President' && person.hasAccount && (
+          <Button size="small" variant="text" onClick={() => open({ kind: 'transfer', person })}>Passar presidência</Button>
+        )}
+        {isPresident && (role === 'VicePresident' || (role === 'Member' && person.hasAccount)) && (
+          <Button
+            size="small" variant="outlined" disabled={pending}
+            onClick={() => void run(
+              () => api.put(`${url}/members/${person.id}/vice-president`, { isVicePresident: role === 'Member' }),
+              role === 'Member' ? `${person.name} agora é vice.` : `${person.name} deixou de ser vice.`,
+            )}
+          >
+            {role === 'Member' ? 'Eleger vice' : 'Remover vice'}
+          </Button>
+        )}
+        <Button size="small" variant="outlined" aria-label={`Editar ${person.name}`} onClick={() => open({ kind: 'edit', member })}>Editar</Button>
+      </Stack>
+    )
   }
   const form = { pending, onClose: () => setDialog(null) }
 
@@ -81,59 +111,26 @@ export function MembersTab({ club, isBoard }: ClubTabProps) {
       <Section
         title={`Membros (${club.members.length})`}
         icon="groups"
-        actions={isBoard && (
+        description="Todos podem jogar os campeonatos do clube. Clique em um membro para ver a ficha. A média é a dos votos dos companheiros nas habilidades."
+        actions={(
           <>
-            <Button onClick={() => open({ kind: 'add' })}>Adicionar jogador</Button>
+            {isBoard && <Button onClick={() => open({ kind: 'add' })}>Adicionar jogador</Button>}
+            {isBoard && <Button variant="outlined" onClick={() => open({ kind: 'regulars' })}>Definir mensalistas</Button>}
+            {!isPresident && <Button variant="text" textColor="error.main" onClick={() => { const mine = club.members.find((m) => m.person.id === club.myId); if (mine) open({ kind: 'remove', person: mine.person }) }}>Sair do clube</Button>}
             {isPresident && <Button variant="text" textColor="error.main" onClick={() => open({ kind: 'delete' })}>Excluir clube</Button>}
           </>
         )}
       >
-        {/* O navegador põe outro "x" nos campos de busca; fica só o do Tessera. */}
-        <Box sx={{ maxWidth: 400, mb: 1, '& input::-webkit-search-cancel-button': { display: 'none' } }}>
-          <SearchField label="Procurar membro" placeholder="Nome ou apelido" value={search} onChange={setSearch} onSearch={setSearch} clearable clearLabel="Limpar busca" />
+        <Box sx={{ maxWidth: 400, mb: 2 }}>
+          <SearchField label="Procurar membro" placeholder="Nome ou apelido" value={search} onChange={setSearch} clearable clearLabel="Limpar busca" />
         </Box>
         {shown.length === 0 && <Typography textColor="text.secondary">Ninguém com “{search.trim()}” no clube.</Typography>}
-        <Rows label="Membros">
-          {shown.map(({ person, role }) => {
-            const isMe = person.id === club.myId
-            const canRemove = role !== 'President' && (isMe || (isBoard && (role === 'Member' || isPresident)))
-            return (
-              <Row
-                key={person.id}
-                person={person}
-                end={(
-                  <>
-                    {isPresident && (role === 'VicePresident' || (role === 'Member' && person.hasAccount)) && (
-                      <Button
-                        size="small" variant="outlined" disabled={pending}
-                        onClick={() => void run(
-                          () => api.put(`${url}/members/${person.id}/vice-president`, { isVicePresident: role === 'Member' }),
-                          role === 'Member' ? `${person.name} agora é vice.` : `${person.name} deixou de ser vice.`,
-                        )}
-                      >
-                        {role === 'Member' ? 'Eleger vice' : 'Remover vice'}
-                      </Button>
-                    )}
-                    {isPresident && role !== 'President' && person.hasAccount && (
-                      <Button size="small" variant="text" onClick={() => open({ kind: 'transfer', person })}>Passar presidência</Button>
-                    )}
-                    {canRemove && (
-                      <Button size="small" variant="text" textColor="error.main" onClick={() => open({ kind: 'remove', person })}>{isMe ? 'Sair do clube' : 'Remover'}</Button>
-                    )}
-                  </>
-                )}
-              >
-                <Typography fontWeight={600}>{person.name}</Typography>
-                {person.fullName && <Typography fontSize={14} textColor="text.secondary">{person.fullName}</Typography>}
-                {role !== 'Member' && <Chip label={roleLabel[role]} color="success" />}
-                {!person.hasAccount && <Chip label="Sem conta" color="neutral" />}
-              </Row>
-            )
-          })}
-        </Rows>
+        {shown.length > 0 && <MembersTable club={club} members={shown} renderActions={(member) => memberActions(member)} />}
       </Section>
 
       {dialog?.kind === 'add' && <AddPlayerDrawer clubId={club.id} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'edit' && <MemberForm club={club} member={dialog.member} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'regulars' && <RegularsForm club={club} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'delete' && (
         <FormDrawer
           {...form} danger title="Excluir clube" submitLabel="Excluir para sempre" disabled={text !== club.profile.name}
@@ -151,7 +148,7 @@ export function MembersTab({ club, isBoard }: ClubTabProps) {
           {...form} danger title={dialog.person.id === club.myId ? 'Sair do clube' : `Remover ${dialog.person.name}`} submitLabel={dialog.person.id === club.myId ? 'Sair' : 'Remover'}
           onSubmit={() => void submit(() => api.delete(`${url}/members/${dialog.person.id}`), dialog.person.id === club.myId ? 'Você saiu do clube.' : 'Membro removido.')}
         >
-          <Typography>Também sai dos elencos, das duplas e das equipes. Os jogos já disputados continuam na classificação, e quem voltar ao clube volta aos elencos como estava.</Typography>
+          <Typography>Também sai das duplas e das equipes. Os jogos já disputados continuam na classificação. Quem voltar ao clube volta com o tipo, as posições e a nota de antes, mas a dupla precisa ser formada de novo.</Typography>
         </FormDrawer>
       )}
       {dialog?.kind === 'transfer' && (

@@ -40,19 +40,18 @@ internal sealed record ImportPlan(
             club.ElectVicePresident(people[name].Id);
         }
 
-        var championship = Championship.Create(club.Id, config.Modality, new ChampionshipSettings(
+        club.SetRegulars([.. regulars.Select(name => people[name].Id)]);
+
+        var championship = Championship.Create(club, config.Modality, new ChampionshipSettings(
             config.Championship, config.PlayersPerSide, config.MatchDay, null, null, ScoringRule.Default, config.Substitutes));
         championship.AddSeason(config.SeasonName, config.SeasonStart, config.SeasonEnd);
 
         // Na fila de quem escala, primeiro quem está há mais tempo sem escalar.
-        foreach (var name in people.Keys.OrderBy(n => sheet.LastCoached.GetValueOrDefault(n)).ThenBy(regulars.IndexOf))
-        {
-            championship.AddPlayer(people[name].Id, KindOf(name));
-        }
+        championship.ReorderRotation([.. regulars.OrderBy(n => sheet.LastCoached.GetValueOrDefault(n)).ThenBy(regulars.IndexOf).Select(n => people[n].Id)]);
 
         foreach (var pair in config.Pairs.Where(p => p.Length == 2))
         {
-            championship.CreatePair(people[pair[0]].Id, people[pair[1]].Id);
+            championship.CreatePair(club, people[pair[0]].Id, people[pair[1]].Id);
         }
 
         var days = sheet.Games.Select(game =>

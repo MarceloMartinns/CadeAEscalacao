@@ -139,7 +139,7 @@ public sealed class BetService(
     {
         var (club, me) = await access.MemberAsync(clubId, ct);
         var (championship, season) = await SeasonAsync(clubId, seasonId, ct);
-        var picked = Guid.TryParse(request.Pick, out var id) ? id : throw new DomainException("Escolha alguém do elenco do campeonato.");
+        var picked = Guid.TryParse(request.Pick, out var id) ? id : throw new DomainException("Escolha um membro do clube.");
         var isOpen = BetRules.IsOpen(season, await gameDays.ListByChampionshipsAsync([championship.Id], ct), clock.Today());
         var book = await BookAsync(club, ct);
         var existing = book.Wagers.FirstOrDefault(w => w.SeasonId == seasonId && w.PersonId == me);
@@ -150,7 +150,7 @@ public sealed class BetService(
         }
         else
         {
-            existing.ChangeSeason(club, championship, picked, request.Amount, available, isOpen);
+            existing.ChangeSeason(club, picked, request.Amount, available, isOpen);
         }
 
         await unitOfWork.SaveAsync(ct);
@@ -259,7 +259,7 @@ public sealed class BetService(
                     : ended ? BetMarketStatus.Refunded
                     : BetMarketStatus.Closed;
                 var picked = on.Select(w => w.PickedPersonId!.Value);
-                List<MarketOption> options = [.. championship.Roster.Select(p => p.PersonId).Union(picked).Select(p => new MarketOption(p.ToString(), "", p))];
+                List<MarketOption> options = [.. club.Members.Select(m => m.PersonId).Union(picked).Select(p => new MarketOption(p.ToString(), "", p))];
                 markets.Add(new Market(
                     BetMarketKind.Season, season.Id, $"Quem termina em 1º: {championship.Name}",
                     $"{season.Name} · {season.StartsOn:dd/MM/yyyy} a {season.EndsOn:dd/MM/yyyy}", null, status, options, on,

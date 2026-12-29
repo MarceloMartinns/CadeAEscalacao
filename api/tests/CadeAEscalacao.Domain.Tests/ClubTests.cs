@@ -168,116 +168,115 @@ public sealed class ClubTests
         Assert.Equal(4, SkillVote.Cast(_club, skill, _president, _member, 4).Score);
     }
 
+    private Championship Tuesday() => Championship.Create(_club, Modality.Futsal, new(
+        "Terça", 5, DayOfWeek.Tuesday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
+
     [Fact]
-    public void Championship_ReplacePerson_KeepsPairAndRotation()
+    public void Members_StartAsOccasionalSubstitutes_AndTheBoardChangesKindPositionsAndRating()
     {
-        var championship = Championship.Create(_club.Id, Modality.Futsal, new(
-            "Terça", 5, DayOfWeek.Tuesday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
-        championship.AddPlayer(_president, PlayerKind.Regular);
-        championship.AddPlayer(_member, PlayerKind.Regular);
-        championship.CreatePair(_president, _member);
-        var account = Guid.NewGuid();
+        Assert.All(_club.Members, m => Assert.Equal(PlayerKind.OccasionalSubstitute, m.Kind));
 
-        championship.ReplacePerson(_member, account);
+        _club.UpdateMember(_member, PlayerKind.FixedSubstitute, [Position.Goalkeeper, Position.Goalkeeper, Position.Libero], 4);
 
-        Assert.Equal(account, championship.PartnerOf(_president));
-        Assert.Equal([_president, account], championship.CoachRotation);
+        var member = _club.GetMember(_member);
+        Assert.Equal((PlayerKind.FixedSubstitute, 4), (member.Kind, member.Rating));
+        Assert.Equal([Position.Goalkeeper, Position.Libero], member.Positions);
+        // O clube não joga basquete, a nota vai até 5 e só membro tem tipo.
+        Assert.Throws<DomainException>(() => _club.UpdateMember(_member, PlayerKind.Regular, [Position.PointGuard], null));
+        Assert.Throws<DomainException>(() => _club.UpdateMember(_member, PlayerKind.Regular, [], 6));
+        Assert.Throws<DomainException>(() => _club.UpdateMember(Guid.NewGuid(), PlayerKind.Regular, [], null));
+
+        _club.UpdateProfile(Profile with { Modalities = [Modality.Futsal] });
+        Assert.Equal([Position.Goalkeeper], member.Positions);
     }
 
     [Fact]
-    public void Championship_PlayerCanBeInOnlyOnePair_AndPositionsMatchTheModality()
+    public void SetRegulars_WhoIsLeftOutBecomesSubstitute_AndFixedSubstitutesStayAsTheyAre()
     {
-        var championship = Championship.Create(_club.Id, Modality.Volleyball, new(
-            "Vôlei", 6, DayOfWeek.Friday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
-        Guid[] ids = [_president, _member, Guid.NewGuid()];
-        foreach (var id in ids)
-        {
-            championship.AddPlayer(id, PlayerKind.Regular);
-        }
+        var @fixed = _club.Add(PlayerKind.FixedSubstitute);
+        _club.UpdateMember(_president, PlayerKind.Regular, [], null);
 
-        championship.CreatePair(ids[0], ids[1]);
+        _club.SetRegulars([_member]);
 
-        Assert.Throws<DomainException>(() => championship.CreatePair(ids[1], ids[2]));
-        Assert.Throws<DomainException>(() => championship.UpdatePlayer(ids[0], PlayerKind.Regular, [Position.Goalkeeper], 3));
+        Assert.Equal(PlayerKind.OccasionalSubstitute, _club.GetMember(_president).Kind);
+        Assert.Equal(PlayerKind.Regular, _club.GetMember(_member).Kind);
+        Assert.Equal(PlayerKind.FixedSubstitute, _club.GetMember(@fixed).Kind);
+        Assert.Throws<DomainException>(() => _club.SetRegulars([Guid.NewGuid()]));
     }
 
     [Fact]
-    public void Championship_PlayerPutBackInTheRoster_KeepsPositionsAndRating()
+    public void WhoLeavesTheClubAndComesBack_KeepsKindPositionsAndRating_ButNotThePair()
     {
-        var championship = Championship.Create(_club.Id, Modality.Futsal, new(
-            "Terça", 5, DayOfWeek.Tuesday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
-        championship.AddPlayer(_member, PlayerKind.Regular);
-        championship.UpdatePlayer(_member, PlayerKind.Regular, [Position.Goalkeeper], 4);
+        _club.SetRegulars([_member, _president]);
+        _club.UpdateMember(_member, PlayerKind.Regular, [Position.Goalkeeper], 4);
+        var championship = Tuesday();
+        championship.CreatePair(_club, _member, _president);
 
-        championship.RemovePlayer(_member);
-        championship.AddPlayer(_member, PlayerKind.OccasionalSubstitute);
+        _club.RemoveMember(_member);
+        championship.FollowMembers(_club);
+        Assert.Equal([_president], championship.CoachRotation);
+        Assert.Null(championship.PartnerOf(_president));
 
-        var player = championship.GetPlayer(_member);
-        Assert.Equal((PlayerKind.OccasionalSubstitute, 4), (player.Kind, player.Rating));
-        Assert.Equal([Position.Goalkeeper], player.Positions);
-        Assert.Empty(championship.FormerPlayers);
-    }
+        _club.AddMember(_member);
+        championship.FollowMembers(_club);
 
-    [Fact]
-    public void Championship_WhoComesBack_JoinsAsBefore_ButWithoutThePair()
-    {
-        var championship = Championship.Create(_club.Id, Modality.Futsal, new(
-            "Terça", 5, DayOfWeek.Tuesday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
-        championship.AddPlayer(_member, PlayerKind.Regular);
-        championship.AddPlayer(_president, PlayerKind.Regular);
-        championship.UpdatePlayer(_member, PlayerKind.Regular, [Position.Goalkeeper], 4);
-        championship.CreatePair(_member, _president);
-
-        championship.RemovePlayer(_member);
-        Assert.True(championship.Join(_member));
-        Assert.False(championship.Join(_member));
-
-        var player = championship.GetPlayer(_member);
-        Assert.Equal((PlayerKind.Regular, 4), (player.Kind, player.Rating));
-        Assert.Equal([Position.Goalkeeper], player.Positions);
+        var member = _club.GetMember(_member);
+        Assert.Equal((PlayerKind.Regular, 4), (member.Kind, member.Rating));
+        Assert.Equal([Position.Goalkeeper], member.Positions);
+        Assert.Empty(_club.FormerMembers);
         // Volta para o fim da fila de quem escala, e a dupla fica para a diretoria refazer.
         Assert.Equal([_president, _member], championship.CoachRotation);
         Assert.Null(championship.PartnerOf(_member));
     }
 
     [Fact]
-    public void Championship_NewMember_JoinsAsOccasionalSubstitute_OutOfTheRotation()
+    public void ReplacePerson_KeepsWhatTheRecordWithoutAccountHas_InTheClubAndInTheChampionship()
     {
-        var championship = Championship.Create(_club.Id, Modality.Futsal, new(
-            "Terça", 5, DayOfWeek.Tuesday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
-
-        Assert.True(championship.Join(_member));
-
-        Assert.Equal(PlayerKind.OccasionalSubstitute, championship.GetPlayer(_member).Kind);
-        Assert.Empty(championship.CoachRotation);
-    }
-
-    [Fact]
-    public void Championship_ReplacePerson_MovesTheSavedDataOfWhoLeft()
-    {
-        var championship = Championship.Create(_club.Id, Modality.Futsal, new(
-            "Terça", 5, DayOfWeek.Tuesday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
-        championship.AddPlayer(_member, PlayerKind.FixedSubstitute);
-        championship.RemovePlayer(_member);
         var account = Guid.NewGuid();
+        _club.AddMember(account);
+        _club.RemoveMember(account);
+        _club.SetRegulars([_president, _member]);
+        var championship = Tuesday();
+        championship.CreatePair(_club, _president, _member);
 
+        _club.ReplacePerson(_member, account);
         championship.ReplacePerson(_member, account);
 
-        Assert.True(championship.Join(account));
-        Assert.Equal(PlayerKind.FixedSubstitute, championship.GetPlayer(account).Kind);
+        Assert.Equal(PlayerKind.Regular, _club.GetMember(account).Kind);
+        Assert.Empty(_club.FormerMembers);
+        Assert.Equal(account, championship.PartnerOf(_president));
+        Assert.Equal([_president, account], championship.CoachRotation);
     }
 
     [Fact]
-    public void Championship_BecomingSubstituteLeavesTheRotation()
+    public void Championship_MemberCanBeInOnlyOnePair_AndOutsidersInNone()
     {
-        var championship = Championship.Create(_club.Id, Modality.Futsal, new(
-            "Terça", 5, DayOfWeek.Tuesday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
-        championship.AddPlayer(_president, PlayerKind.Regular);
-        championship.AddPlayer(_member, PlayerKind.Regular);
+        var third = _club.Add(PlayerKind.Regular);
+        var championship = Tuesday();
 
-        championship.UpdatePlayer(_president, PlayerKind.FixedSubstitute, [], null);
+        championship.CreatePair(_club, _president, _member);
 
-        Assert.Equal([_member], championship.CoachRotation);
+        Assert.Throws<DomainException>(() => championship.CreatePair(_club, _member, third));
+        Assert.Throws<DomainException>(() => championship.CreatePair(_club, third, Guid.NewGuid()));
+        Assert.Throws<DomainException>(() => Championship.Create(_club, Modality.Basketball, new(
+            "Basquete", 5, DayOfWeek.Friday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp))));
+    }
+
+    [Fact]
+    public void Championship_RotationFollowsTheRegularsOfTheClub()
+    {
+        _club.SetRegulars([_president]);
+        var championship = Tuesday();
+        Assert.Equal([_president], championship.CoachRotation);
+
+        _club.UpdateMember(_member, PlayerKind.Regular, [], null);
+        championship.FollowMembers(_club);
+        championship.CompleteCoachTurn(_president);
+        Assert.Equal([_member, _president], championship.CoachRotation);
+
+        _club.UpdateMember(_member, PlayerKind.FixedSubstitute, [], null);
+        championship.FollowMembers(_club);
+        Assert.Equal([_president], championship.CoachRotation);
     }
 
     [Fact]

@@ -3,21 +3,21 @@ import { Button, Select, Typography } from '@tessera-ts/assets'
 import { IconActionButton } from '@tessera-ts/templates'
 import { useState } from 'react'
 import { api, useAction } from '../../api/client'
-import type { RosterPlayer } from '../../api/types'
+import type { ChampionshipPlayer } from '../../api/types'
 import { FormDrawer } from '../../components/SideDrawer'
 import { PlayerButton } from '../../components/PlayerProfile'
 import { Columns, Row, Rows, Section } from '../../components/Section'
 import { positionLabel } from '../../lib/labels'
 import type { ChampionshipTabProps } from './ChampionshipPage'
 
-const describe = (player: RosterPlayer) => [
+const describe = (player: ChampionshipPlayer) => [
   player.person.name,
   player.positions.map((p) => positionLabel[p]).join('/'),
   player.rating === null ? '' : `nota ${player.rating}`,
 ].filter(Boolean).join(' · ')
 
 /** Quanto menor, mais parecidos: diferença de nota, com desconto por posição em comum. */
-function distance(a: RosterPlayer, b: RosterPlayer) {
+function distance(a: ChampionshipPlayer, b: ChampionshipPlayer) {
   const rating = a.rating === null || b.rating === null ? 2.5 : Math.abs(a.rating - b.rating)
   return rating - (a.positions.some((p) => b.positions.includes(p)) ? 1.5 : 0)
 }
@@ -27,14 +27,14 @@ export function PairsTab({ championship }: ChampionshipTabProps) {
   const [creating, setCreating] = useState(false)
   const [firstId, setFirstId] = useState<string | null>(null)
   const [secondId, setSecondId] = useState<string | null>(null)
-  const { isBoard, roster, pairs, rotation } = championship
+  const { isBoard, players, pairs, rotation } = championship
   const url = `/api/championships/${championship.id}`
   const nameButton = (personId: string) => {
-    const person = roster.find((p) => p.person.id === personId)?.person
+    const person = players.find((p) => p.person.id === personId)?.person
     return person && <PlayerButton scope={{ clubId: championship.clubId, championshipId: championship.id }} person={person}><Typography component="span" fontWeight={600}>{person.name}</Typography></PlayerButton>
   }
-  const name = new Map(roster.map(({ person }) => [person.id, person.name]))
-  const single = roster.filter((p) => p.partnerId === null)
+  const name = new Map(players.map(({ person }) => [person.id, person.name]))
+  const single = players.filter((p) => p.partnerId === null)
   const regularsWithoutPair = single.filter((p) => p.kind === 'Regular')
   const first = single.find((p) => p.person.id === firstId)
   const candidates = single.filter((p) => p !== first).sort((a, b) => (first ? distance(first, a) - distance(first, b) : 0))

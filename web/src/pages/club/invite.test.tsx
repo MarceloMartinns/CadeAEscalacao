@@ -12,15 +12,16 @@ function openMembers(details: ClubDetails = clubDetails()) {
 }
 
 describe('adicionar jogador ao clube', () => {
-  it('sem conta, cria pelo apelido como antes', async () => {
+  it('sem conta, cria pelo apelido, com o tipo escolhido', async () => {
     const user = openMembers()
     serve({ 'POST /api/clubs/c1/members': { id: 'p-novo' } })
     await user.click(await screen.findByRole('button', { name: 'Adicionar jogador' }))
     const drawer = within(await screen.findByRole('dialog', { name: 'Adicionar jogador' }))
     expect(await optionsOf(user, /Tipo de jogador/)).toEqual(['Jogador sem conta', 'Jogador com conta'])
     await user.type(drawer.getByRole('textbox', { name: /Apelido/ }), ' Zeca ')
+    await choose(user, /Joga como/, 'Suplente fixo')
     await user.click(drawer.getByRole('button', { name: 'Adicionar' }))
-    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', url: '/api/clubs/c1/members', body: { name: 'Zeca' } }]))
+    await waitFor(() => expect(writes()).toEqual([{ method: 'POST', url: '/api/clubs/c1/members', body: { name: 'Zeca', kind: 'FixedSubstitute' } }]))
   })
 
   it('com conta, mostra um cartão por pessoa e convida pelo "+"', async () => {

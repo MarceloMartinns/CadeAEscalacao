@@ -1,11 +1,11 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import { describe, expect, it } from 'vitest'
 import type { BetMarket, ClubBets, ClubDetails, ClubRecords, TopicDetails, TopicSummary } from '../../api/types'
-import { ana, bia, caio, clubDetails } from '../../test/fixtures'
+import { ana, bia, caio, clubDetails, member } from '../../test/fixtures'
 import { choose, openSite, optionsOf, signIn } from '../../test/render'
 import { serve, writes } from '../../test/server'
 
-const club: ClubDetails = { ...clubDetails('Member'), members: [ana, bia, caio].map((person) => ({ person, role: 'Member' })) }
+const club: ClubDetails = { ...clubDetails('Member'), members: [ana, bia, caio].map((who) => member(who)) }
 
 function openTab(tab: string, answers: Record<string, unknown>, details = club) {
   signIn(details.myRole)

@@ -115,11 +115,19 @@ internal sealed class ClubConfiguration : IEntityTypeConfiguration<Club>
     {
         builder.IsAggregate("clubs");
         builder.Ignore(c => c.PresidentId);
+        builder.Ignore(c => c.AvailablePositions);
         builder.Property(c => c.Modalities).HasConversion(EnumList<Modality>.Converter, EnumList<Modality>.Comparer);
         builder.HasParts(c => c.Members, "club_members", "ClubId", m =>
         {
+            m.Property(x => x.Positions).HasConversion(EnumList<Position>.Converter, EnumList<Position>.Comparer);
             m.HasIndex("ClubId", nameof(ClubMember.PersonId)).IsUnique();
             m.RefersToPerson(nameof(ClubMember.PersonId));
+        });
+        builder.HasParts(c => c.FormerMembers, "club_former_members", "ClubId", m =>
+        {
+            m.Property(x => x.Positions).HasConversion(EnumList<Position>.Converter, EnumList<Position>.Comparer);
+            m.HasIndex("ClubId", nameof(FormerMember.PersonId)).IsUnique();
+            m.RefersToPerson(nameof(FormerMember.PersonId));
         });
         builder.HasParts(c => c.Skills, "club_skills", "ClubId");
         builder.HasParts(c => c.JoinRequests, "club_join_requests", "ClubId", r =>
@@ -173,17 +181,10 @@ internal sealed class ChampionshipConfiguration : IEntityTypeConfiguration<Champ
             t.Property(p => p.Name).HasColumnName("team_b_name");
             t.Property(p => p.Color).HasColumnName("team_b_color");
         });
-        builder.HasParts(c => c.Roster, "championship_players", "ChampionshipId", p =>
+        builder.HasParts(c => c.CoachTurns, "championship_coach_turns", "ChampionshipId", t =>
         {
-            p.Property(x => x.Positions).HasConversion(EnumList<Position>.Converter, EnumList<Position>.Comparer);
-            p.HasIndex("ChampionshipId", nameof(RosterPlayer.PersonId)).IsUnique();
-            p.RefersToPerson(nameof(RosterPlayer.PersonId));
-        });
-        builder.HasParts(c => c.FormerPlayers, "championship_former_players", "ChampionshipId", p =>
-        {
-            p.Property(x => x.Positions).HasConversion(EnumList<Position>.Converter, EnumList<Position>.Comparer);
-            p.HasIndex("ChampionshipId", nameof(FormerPlayer.PersonId)).IsUnique();
-            p.RefersToPerson(nameof(FormerPlayer.PersonId));
+            t.HasIndex("ChampionshipId", nameof(CoachTurn.PersonId)).IsUnique();
+            t.RefersToPerson(nameof(CoachTurn.PersonId));
         });
         builder.HasParts(c => c.Pairs, "championship_pairs", "ChampionshipId", p =>
         {

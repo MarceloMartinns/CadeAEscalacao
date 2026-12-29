@@ -3,8 +3,9 @@ import { Avatar, Button, IconButton, SearchField, Select, Skeleton, TextField, T
 import { TemplateIcon } from '@tessera-ts/templates'
 import { useState, type ReactNode } from 'react'
 import { api, useAction, useGet } from '../../api/client'
-import type { Person } from '../../api/types'
+import type { Person, PlayerKind } from '../../api/types'
 import { useNotify } from '../../components/notify'
+import { kindLabel, optionsOf } from '../../lib/labels'
 import { useBrand } from '../../theme/brand'
 import { FormDrawer, SideDrawer } from '../../components/SideDrawer'
 
@@ -18,6 +19,7 @@ export function AddPlayerDrawer({ clubId, onClose }: { clubId: string; onClose: 
   const { run, pending } = useAction()
   const [kind, setKind] = useState<Kind>('guest')
   const [nickname, setNickname] = useState('')
+  const [playsAs, setPlaysAs] = useState<PlayerKind>('OccasionalSubstitute')
 
   const kindField = (
     <Select
@@ -38,11 +40,12 @@ export function AddPlayerDrawer({ clubId, onClose }: { clubId: string; onClose: 
   return (
     <FormDrawer
       title="Adicionar jogador" submitLabel="Adicionar" pending={pending} disabled={!nickname.trim()} onClose={onClose}
-      onSubmit={() => void run(() => api.post(`/api/clubs/${clubId}/members`, { name: nickname.trim() }), 'Jogador adicionado.').then((ok) => ok && onClose())}
+      onSubmit={() => void run(() => api.post(`/api/clubs/${clubId}/members`, { name: nickname.trim(), kind: playsAs }), 'Jogador adicionado.').then((ok) => ok && onClose())}
     >
       {kindField}
       <Typography fontSize={14} textColor="text.secondary">Se a pessoa criar uma conta depois, você liga os dois registros ao aprovar o pedido dela.</Typography>
       <TextField label="Apelido" required autoFocus value={nickname} onChange={setNickname} maxLength={40} />
+      <Select label="Joga como" options={optionsOf(kindLabel)} value={playsAs} onChange={(value) => value && setPlaysAs(value as PlayerKind)} />
     </FormDrawer>
   )
 }
@@ -106,13 +109,10 @@ function InviteSearch({ clubId, onWithoutAccount }: { clubId: string; onWithoutA
 
   return (
     <>
-      {/* O navegador põe outro "x" nos campos de busca; fica só o do Tessera. */}
-      <Box sx={{ '& input::-webkit-search-cancel-button': { display: 'none' } }}>
-        <SearchField
-          label="E-mail ou apelido" placeholder="Ex.: Herb ou nome@exemplo.com" autoFocus fullWidth width="100%" value={search} onChange={setSearch} onSearch={setSearch}
-          clearable clearLabel="Limpar busca" helperText="A pessoa recebe o convite no Início e decide se entra."
-        />
-      </Box>
+      <SearchField
+        label="E-mail ou apelido" placeholder="Ex.: Herb ou nome@exemplo.com" autoFocus fullWidth width="100%" value={search} onChange={setSearch}
+        clearable clearLabel="Limpar busca" helperText="A pessoa recebe o convite no Início e decide se entra."
+      />
       {results}
       {sent.length > 0 && (
         <Box component="section">

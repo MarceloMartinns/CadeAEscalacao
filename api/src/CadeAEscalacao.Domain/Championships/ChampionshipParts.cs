@@ -2,14 +2,6 @@ using CadeAEscalacao.Domain.Common;
 
 namespace CadeAEscalacao.Domain.Championships;
 
-public enum PlayerKind
-{
-    /// <summary>Mensalista: já entra na lista de cada jogo e participa do rodízio de quem escala.</summary>
-    Regular,
-    FixedSubstitute,
-    OccasionalSubstitute,
-}
-
 /// <summary>Como as vagas abertas são distribuídas entre os suplentes.</summary>
 public enum SubstituteOrder
 {
@@ -45,50 +37,20 @@ public sealed record ChampionshipSettings(
     TeamLook? TeamA = null,
     TeamLook? TeamB = null);
 
-public sealed class RosterPlayer
+/// <summary>Lugar de um mensalista na fila de quem escala.</summary>
+public sealed class CoachTurn
 {
-    internal RosterPlayer(Guid personId, PlayerKind kind)
+    internal CoachTurn(Guid personId, int order)
     {
         PersonId = personId;
-        Kind = kind;
+        Order = order;
     }
 
     public Guid Id { get; private init; } = Guid.CreateVersion7();
 
     public Guid PersonId { get; internal set; }
 
-    public PlayerKind Kind { get; internal set; }
-
-    public List<Position> Positions { get; internal set; } = [];
-
-    /// <summary>Nota de 1 a 5 dada pela diretoria. Só ela vê.</summary>
-    public int? Rating { get; internal set; }
-
-    /// <summary>Lugar na fila de quem escala. Nulo para suplentes.</summary>
-    public int? RotationOrder { get; internal set; }
-}
-
-/// <summary>
-/// Quem saiu do elenco. Guarda tipo, posições e nota para a pessoa voltar como estava,
-/// caso tenha saído sem querer.
-/// </summary>
-public sealed class FormerPlayer
-{
-    internal FormerPlayer(Guid personId, PlayerKind kind)
-    {
-        PersonId = personId;
-        Kind = kind;
-    }
-
-    public Guid Id { get; private init; } = Guid.CreateVersion7();
-
-    public Guid PersonId { get; internal set; }
-
-    public PlayerKind Kind { get; internal set; }
-
-    public List<Position> Positions { get; internal set; } = [];
-
-    public int? Rating { get; internal set; }
+    public int Order { get; internal set; }
 }
 
 /// <summary>Dupla de jogadores parecidos: quando um deles escala, os dois ficam em times diferentes.</summary>

@@ -10,32 +10,27 @@ public sealed class FinanceTests
 {
     private static readonly DateOnly Sunday = new(2026, 12, 20);
 
-    private static (Championship Championship, Guid[] Regulars, Guid Guest) Roster()
+    private static (Club Club, Championship Championship, Guid[] Regulars, Guid Guest) Setup()
     {
-        var championship = Championship.Create(Guid.NewGuid(), Modality.Futsal, new ChampionshipSettings(
+        var regulars = Enumerable.Range(0, 6).Select(_ => Guid.NewGuid()).ToArray();
+        var club = TestClub.WithRegulars(regulars);
+        var championship = Championship.Create(club, Modality.Futsal, new ChampionshipSettings(
             "Domingo", 3, DayOfWeek.Sunday, null, null, ScoringRule.Default, new(SubstituteOrder.SignUp)));
         championship.AddSeason("2026", new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31));
-        var regulars = Enumerable.Range(0, 6).Select(_ => Guid.NewGuid()).ToArray();
-        foreach (var id in regulars)
-        {
-            championship.AddPlayer(id, PlayerKind.Regular);
-        }
-
-        championship.CreatePair(regulars[0], regulars[1]);
-        var guest = Guid.NewGuid();
-        championship.AddPlayer(guest, PlayerKind.OccasionalSubstitute);
-        return (championship, regulars, guest);
+        championship.CreatePair(club, regulars[0], regulars[1]);
+        var guest = club.Add(PlayerKind.OccasionalSubstitute);
+        return (club, championship, regulars, guest);
     }
 
     private static ChampionshipBilling Billing(Championship championship) =>
         ChampionshipBilling.Create(championship, new DateOnly(2026, 12, 1), noticeDays: 2, regular: 13, guest: 15);
 
     /// <summary>Jogo encerrado em que o mensalista 5 saiu no dia informado e o avulso entrou no lugar.</summary>
-    private static GameDay Played(Championship championship, Guid[] regulars, Guid guest, DateOnly leftOn)
+    private static GameDay Played(Club club, Championship championship, Guid[] regulars, Guid guest, DateOnly leftOn)
     {
-        var day = GameDay.Open(championship, Sunday, new HashSet<Guid>(), regulars[0]);
+        var day = GameDay.Open(club, championship, Sunday, new HashSet<Guid>(), regulars[0]);
         day.Withdraw(day.FindByPerson(regulars[5])!.Id, leftOn);
-        day.SignUp(championship, guest);
+        day.SignUp(club, championship, guest);
         day.CloseList(championship, new Dictionary<Guid, int>());
         var others = day.Entries.Where(e => e.IsPlaying && e.Id != day.CoachEntryId && e.Id != day.PartnerEntryId).Select(e => e.Id).ToList();
         day.AssignSides([.. others.Take(2)], [.. others.Skip(2)]);
@@ -50,10 +45,10 @@ public sealed class FinanceTests
     [InlineData(20, 13)]
     public void Charges_RegularWhoLeavesLatePays(int leftOnDay, int expected)
     {
-        var (championship, regulars, guest) = Roster();
-        var day = Played(championship, regulars, guest, new DateOnly(2026, 12, leftOnDay));
+        var (club, championship, regulars, guest) = Setup();
+        var day = Played(club, championship, regulars, guest, new DateOnly(2026, 12, leftOnDay));
 
-        var charges = Billing(championship).ChargesOf(day, championship).ToDictionary(c => c.PersonId);
+        var charges = Billing(championship).ChargesOf(day, club).ToDictionary(c => c.PersonId);
 
         Assert.Equal(expected, charges[regulars[5]].Amount);
         Assert.Equal(expected > 0, charges[regulars[5]].IsLate);
@@ -64,15 +59,15 @@ public sealed class FinanceTests
     [Fact]
     public void Charges_AbsentSinceTheListOpened_AndPlayerReplacedTwoDaysBefore_DoNotPay()
     {
-        var (championship, regulars, guest) = Roster();
-        var absent = GameDay.Open(championship, Sunday, new HashSet<Guid> { regulars[5] }, regulars[0]);
+        var (club, championship, regulars, guest) = Setup();
+        var absent = GameDay.Open(club, championship, Sunday, new HashSet<Guid> { regulars[5] }, regulars[0]);
         Assert.Null(absent.FindByPerson(regulars[5])!.LeftOn);
 
-        var day = Played(championship, regulars, guest, new DateOnly(2026, 12, 19));
+        var day = Played(club, championship, regulars, guest, new DateOnly(2026, 12, 19));
         // Voltar para a lista apaga a saída.
-        var back = GameDay.Open(championship, Sunday, new HashSet<Guid>(), regulars[0]);
+        var back = GameDay.Open(club, championship, Sunday, new HashSet<Guid>(), regulars[0]);
         back.Withdraw(back.FindByPerson(regulars[4])!.Id, new DateOnly(2026, 12, 19));
-        back.SignUp(championship, regulars[4]);
+        back.SignUp(club, championship, regulars[4]);
         Assert.Null(back.FindByPerson(regulars[4])!.LeftOn);
         Assert.Equal(new DateOnly(2026, 12, 19), day.FindByPerson(regulars[5])!.LeftOn);
     }
@@ -80,40 +75,40 @@ public sealed class FinanceTests
     [Fact]
     public void Decide_BoardOverridesTheRule_AndEmptyGoesBackToIt()
     {
-        var (championship, regulars, guest) = Roster();
+        var (club, championship, regulars, guest) = Setup();
         var billing = Billing(championship);
-        var day = Played(championship, regulars, guest, new DateOnly(2026, 12, 19));
+        var day = Played(club, championship, regulars, guest, new DateOnly(2026, 12, 19));
 
-        billing.Decide(day, championship, new Dictionary<Guid, bool> { [regulars[5]] = false, [regulars[0]] = true });
+        billing.Decide(day, club, new Dictionary<Guid, bool> { [regulars[5]] = false, [regulars[0]] = true });
 
         Assert.Equal(regulars[5], Assert.Single(billing.Overrides).PersonId);
-        Assert.True(billing.ChargesOf(day, championship).Single(c => c.PersonId == regulars[5]) is { Amount: 0, IsManual: true });
-        billing.Decide(day, championship, new Dictionary<Guid, bool>());
-        Assert.Equal(13, billing.ChargesOf(day, championship).Single(c => c.PersonId == regulars[5]).Amount);
-        Assert.Throws<DomainException>(() => billing.Decide(day, championship, new Dictionary<Guid, bool> { [Guid.NewGuid()] = true }));
+        Assert.True(billing.ChargesOf(day, club).Single(c => c.PersonId == regulars[5]) is { Amount: 0, IsManual: true });
+        billing.Decide(day, club, new Dictionary<Guid, bool>());
+        Assert.Equal(13, billing.ChargesOf(day, club).Single(c => c.PersonId == regulars[5]).Amount);
+        Assert.Throws<DomainException>(() => billing.Decide(day, club, new Dictionary<Guid, bool> { [Guid.NewGuid()] = true }));
     }
 
     [Fact]
     public void Charges_CancelledGameIsFreeUnlessTheBoardCharges_AndOpenOrOldGamesDoNotCount()
     {
-        var (championship, regulars, _) = Roster();
+        var (club, championship, regulars, _) = Setup();
         var billing = Billing(championship);
-        var day = GameDay.Open(championship, Sunday, new HashSet<Guid>(), regulars[0]);
-        Assert.Empty(billing.ChargesOf(day, championship));
+        var day = GameDay.Open(club, championship, Sunday, new HashSet<Guid>(), regulars[0]);
+        Assert.Empty(billing.ChargesOf(day, club));
 
         day.Cancel();
-        Assert.All(billing.ChargesOf(day, championship), c => Assert.Equal(0, c.Amount));
-        billing.Decide(day, championship, regulars.ToDictionary(id => id, _ => true));
-        Assert.Equal(6 * 13, billing.ChargesOf(day, championship).Sum(c => c.Amount));
+        Assert.All(billing.ChargesOf(day, club), c => Assert.Equal(0, c.Amount));
+        billing.Decide(day, club, regulars.ToDictionary(id => id, _ => true));
+        Assert.Equal(6 * 13, billing.ChargesOf(day, club).Sum(c => c.Amount));
 
         billing.Configure(Sunday.AddDays(1), 2);
-        Assert.Empty(billing.ChargesOf(day, championship));
+        Assert.Empty(billing.ChargesOf(day, club));
     }
 
     [Fact]
     public void ChangePrice_KeepsTheOldGames()
     {
-        var (championship, _, _) = Roster();
+        var (club, championship, _, _) = Setup();
         var billing = Billing(championship);
 
         billing.ChangePrice(new DateOnly(2026, 12, 15), 14, 16);
