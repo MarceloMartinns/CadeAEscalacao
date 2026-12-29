@@ -9,6 +9,15 @@ public enum ClubRole
     President,
 }
 
+/// <summary>Seções que a diretoria pode desligar.</summary>
+public enum ClubSection
+{
+    /// <summary>Resenha: tópicos e enquetes.</summary>
+    Forum,
+    Bets,
+    Records,
+}
+
 public sealed class ClubMember
 {
     internal ClubMember(Guid personId, ClubRole role)
@@ -142,6 +151,9 @@ public sealed class Club : AggregateRoot
 
     public bool IsContactHidden { get; private set; }
 
+    /// <summary>Seções desligadas pela diretoria. O conteúdo delas continua guardado.</summary>
+    public List<ClubSection> HiddenSections { get; private set; } = [];
+
     /// <summary>Onde está a imagem do escudo no armazenamento. Sem escudo, é nulo.</summary>
     public string? CrestPath { get; private set; }
 
@@ -201,6 +213,15 @@ public sealed class Club : AggregateRoot
             member.Positions = [.. member.Positions.Intersect(AvailablePositions)];
         }
     }
+
+    public void SetSection(ClubSection section, bool enabled)
+    {
+        Guard.Ensure(Enum.IsDefined(section), "Seção desconhecida.");
+        List<ClubSection> others = [.. HiddenSections.Where(s => s != section)];
+        HiddenSections = enabled ? others : [.. others, section];
+    }
+
+    public bool HasSection(ClubSection section) => !HiddenSections.Contains(section);
 
     public void UpdateContact(ClubContact contact)
     {

@@ -258,6 +258,21 @@ describe('escalação', () => {
     expect(screen.queryByRole('button', { name: 'Editar times' })).not.toBeInTheDocument()
   })
 
+  it('o placar aceita quem fez os gols, e a escalação mostra', async () => {
+    const playing = [gameEntry(ana, { side: 'A', goals: 2 }), gameEntry(bia, { side: 'B' }), gameEntry(caio, { side: 'A' }), gameEntry(davi, { side: 'B' })]
+    const user = openGame(gameDay({ status: 'Finished', playing, scoreA: 4, scoreB: 0, difference: 4 }, { canAssignSides: false }))
+    serve({ 'PUT /api/game-days/g1/result': undefined })
+    expect(await screen.findByText('2 gols')).toBeInTheDocument()
+    await user.click(button('Corrigir placar'))
+    // Quem não marcou não aparece: o Time B ficou em zero.
+    const caioGoals = await screen.findByRole('spinbutton', { name: 'Gols de Caio' })
+    expect(screen.queryByRole('spinbutton', { name: 'Gols de Bia' })).not.toBeInTheDocument()
+    await user.clear(caioGoals)
+    await user.type(caioGoals, '1')
+    await user.click(button('Salvar placar'))
+    await waitFor(() => expect(writes()).toEqual([{ method: 'PUT', url: '/api/game-days/g1/result', body: { scoreA: 4, scoreB: 0, goals: [{ playerId: 'e-ana', goals: 2 }, { playerId: 'e-caio', goals: 1 }] } }]))
+  })
+
   it('com a escalação pronta, o placar é só da diretoria', async () => {
     const ready = gameDay({ status: 'LineupReady', playing: six.map((entry, index) => ({ ...entry, side: index % 2 ? 'B' : 'A' })) }, { isBoard: false })
     openGame(ready)

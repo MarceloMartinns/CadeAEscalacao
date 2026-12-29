@@ -325,7 +325,9 @@ public sealed class FlowTests : IDisposable
         var others = day.Playing.Select(e => e.Id).Where(id => id != day.CoachEntryId && id != day.PartnerEntryId).ToList();
         await ana.PutAsync($"/api/game-days/{dayId}/sides", new { sideA = others.Take(2), sideB = others.Skip(2) });
         await ana.PutAsync($"/api/game-days/{dayId}/choice", new { side = "B" });
-        await ana.PutAsync($"/api/game-days/{dayId}/result", new { scoreA = 5, scoreB = 3 });
+        await ana.PutAsync($"/api/game-days/{dayId}/result", new { scoreA = 5, scoreB = 3, goals = new[] { new { playerId = day.CoachEntryId, goals = 4 } } });
+        var played = await ana.GetAsync<GameDayDetails>($"/api/game-days/{dayId}");
+        Assert.Equal(day.CoachEntryId, Assert.Single(played.Playing, e => e.Goals == 4).Id);
 
         var ranking = await ana.GetAsync<List<RankingRow>>($"/api/championships/{championshipId}/ranking");
         Assert.Equal(6, ranking.Count);

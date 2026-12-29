@@ -65,6 +65,9 @@ public sealed record ModalityRules(
 
     public static ModalityRules For(Modality modality) => All[modality];
 
+    /// <summary>O placar é em gols, que têm autor.</summary>
+    public bool HasScorers => HasPenalties;
+
     public void EnsurePositions(IEnumerable<Position> positions) =>
         Guard.Ensure(positions.All(Positions.Contains), "Há posição que não existe nesta modalidade.");
 

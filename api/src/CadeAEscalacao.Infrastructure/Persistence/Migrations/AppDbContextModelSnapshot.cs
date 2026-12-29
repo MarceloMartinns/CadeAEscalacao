@@ -240,6 +240,13 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(256)")
                         .HasColumnName("crest_path");
 
+                    b.Property<string>("HiddenSections")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("")
+                        .HasColumnName("hidden_sections");
+
                     b.Property<bool>("IsContactHidden")
                         .HasColumnType("boolean")
                         .HasColumnName("is_contact_hidden");
@@ -2095,6 +2102,10 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                                 .HasColumnType("uuid")
                                 .HasColumnName("game_day_id");
 
+                            b1.Property<int>("Goals")
+                                .HasColumnType("integer")
+                                .HasColumnName("goals");
+
                             b1.Property<bool>("HasReservedSpot")
                                 .HasColumnType("boolean")
                                 .HasColumnName("has_reserved_spot");
@@ -2440,6 +2451,45 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                                 .HasConstraintName("fk_tournament_fixtures_tournaments_tournament_id");
                         });
 
+                    b.OwnsMany("CadeAEscalacao.Domain.Tournaments.FixtureGoals", "Goals", b1 =>
+                        {
+                            b1.Property<Guid>("Id")
+                                .HasColumnType("uuid")
+                                .HasColumnName("id");
+
+                            b1.Property<int>("Count")
+                                .HasColumnType("integer")
+                                .HasColumnName("count");
+
+                            b1.Property<Guid>("FixtureId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("fixture_id");
+
+                            b1.Property<Guid>("PlayerId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("player_id");
+
+                            b1.Property<Guid>("TournamentId")
+                                .HasColumnType("uuid")
+                                .HasColumnName("tournament_id");
+
+                            b1.HasKey("Id")
+                                .HasName("pk_tournament_goals");
+
+                            b1.HasIndex("TournamentId")
+                                .HasDatabaseName("ix_tournament_goals_tournament_id");
+
+                            b1.HasIndex("FixtureId", "PlayerId")
+                                .IsUnique()
+                                .HasDatabaseName("ix_tournament_goals_fixture_id_player_id");
+
+                            b1.ToTable("tournament_goals", "app");
+
+                            b1.WithOwner()
+                                .HasForeignKey("TournamentId")
+                                .HasConstraintName("fk_tournament_goals_tournaments_tournament_id");
+                        });
+
                     b.OwnsMany("CadeAEscalacao.Domain.Tournaments.TournamentOrganizer", "Organizers", b1 =>
                         {
                             b1.Property<Guid>("Id")
@@ -2481,6 +2531,8 @@ namespace CadeAEscalacao.Infrastructure.Persistence.Migrations
                     b.Navigation("Entrants");
 
                     b.Navigation("Fixtures");
+
+                    b.Navigation("Goals");
 
                     b.Navigation("Organizers");
 

@@ -381,6 +381,37 @@ public sealed class GameDayTests
     }
 
     [Fact]
+    public void RegisterResult_WithGoals_FitsTheScoreAndIsReplacedByTheCorrection()
+    {
+        var (club, championship, regulars) = ThreeASide();
+        var day = Open(club, championship, Date, new HashSet<Guid> { regulars[5] });
+        day.AddHiredGoalkeeper();
+        day.CloseList(championship, NoHistory);
+        AssignEvenly(day);
+        day.ChooseSide(championship, Side.A);
+        var (a, b) = (day.Entries.First(e => e.Side == Side.A), day.Entries.First(e => e.Side == Side.B));
+        var keeper = day.Entries.Single(e => e.PersonId is null);
+        var away = day.Entries.Single(e => e.IsOut);
+        void Score(Modality modality, params PlayerGoals[] goals) => day.RegisterResult(modality, 4, 1, goals);
+
+        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerGoals(b.Id, 2)));
+        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerGoals(a.Id, -1)));
+        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerGoals(a.Id, 1), new PlayerGoals(a.Id, 1)));
+        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerGoals(away.Id, 1)));
+        Assert.Throws<DomainException>(() => Score(Modality.Basketball, new PlayerGoals(a.Id, 1)));
+        Assert.Equal(GameDayStatus.LineupReady, day.Status);
+
+        // Sobra um gol sem autor no time A: é permitido.
+        Score(Modality.Futsal, new PlayerGoals(a.Id, 3), new PlayerGoals(b.Id, 1));
+        Assert.Equal((3, 1), (a.Goals, b.Goals));
+
+        // Goleiro de aluguel também marca.
+        Score(Modality.Futsal, new PlayerGoals(keeper.Id, 1));
+        Assert.Equal(1, day.Entries.Sum(e => e.Goals));
+        Assert.Equal(1, keeper.Goals);
+    }
+
+    [Fact]
     public void RegisterResult_DrawInVolleyball_Throws()
     {
         var (club, championship, _) = ThreeASide();

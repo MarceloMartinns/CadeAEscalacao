@@ -2,6 +2,7 @@ using CadeAEscalacao.Application.Championships;
 using CadeAEscalacao.Application.GameDays;
 using CadeAEscalacao.Application.Tournaments;
 using CadeAEscalacao.Domain.Championships;
+using CadeAEscalacao.Domain.Common;
 using CadeAEscalacao.Domain.GameDays;
 using CadeAEscalacao.Domain.Tournaments;
 
@@ -25,13 +26,13 @@ internal sealed record ChooseSideRequest(Side Side);
 
 internal sealed record ReplaceRequest(Guid EntryId, Guid PersonId);
 
-internal sealed record ScoreRequest(int ScoreA, int ScoreB);
+internal sealed record ScoreRequest(int ScoreA, int ScoreB, IReadOnlyList<PlayerGoals>? Goals = null);
 
 internal sealed record BallotRequest(IReadOnlyList<EntryScore> Scores, Guid? BestEntryId, Guid? WorstEntryId);
 
 internal sealed record ScheduleRequest(DateTimeOffset? PlaysAt);
 
-internal sealed record FixtureResultRequest(int HomeScore, int AwayScore, PenaltyScore? Penalties = null);
+internal sealed record FixtureResultRequest(int HomeScore, int AwayScore, PenaltyScore? Penalties = null, IReadOnlyList<PlayerGoals>? Goals = null);
 
 internal static class ChampionshipEndpoints
 {
@@ -103,7 +104,7 @@ internal static class GameDayEndpoints
         day.MapPost("/replacements", (Guid id, ReplaceRequest request, GameDayService service, CancellationToken ct) =>
             service.ReplacePlayerAsync(id, request.EntryId, request.PersonId, ct));
         day.MapPut("/result", (Guid id, ScoreRequest request, GameDayService service, CancellationToken ct) =>
-            service.RegisterResultAsync(id, request.ScoreA, request.ScoreB, ct));
+            service.RegisterResultAsync(id, request.ScoreA, request.ScoreB, request.Goals, ct));
         day.MapGet("/voting", (Guid id, GameVotingService service, CancellationToken ct) => service.GetAsync(id, ct));
         day.MapPost("/ballot", (Guid id, BallotRequest request, GameVotingService service, CancellationToken ct) =>
             service.VoteAsync(id, request.Scores, request.BestEntryId, request.WorstEntryId, ct));
@@ -152,6 +153,6 @@ internal static class TournamentEndpoints
             service.ScheduleAsync(id, fixtureId, request.PlaysAt, ct));
         one.MapPut("/fixtures/{fixtureId:guid}/result",
             (Guid id, Guid fixtureId, FixtureResultRequest request, TournamentService service, CancellationToken ct) =>
-                service.RegisterResultAsync(id, fixtureId, request.HomeScore, request.AwayScore, request.Penalties, ct));
+                service.RegisterResultAsync(id, fixtureId, request.HomeScore, request.AwayScore, request.Penalties, request.Goals, ct));
     }
 }

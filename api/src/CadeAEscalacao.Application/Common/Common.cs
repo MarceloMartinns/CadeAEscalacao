@@ -40,6 +40,16 @@ public sealed class ClubAccess(ICurrentUser user, IPersonRepository people, IClu
         return club.IsBoard(me) ? (club, me) : throw new ForbiddenException("Só o presidente e os vices podem fazer isso.");
     }
 
+    /// <summary>Membro numa seção que a diretoria pode desligar.</summary>
+    public async Task<(Club Club, Guid Me)> MemberAsync(Guid clubId, ClubSection section, CancellationToken ct) =>
+        EnsureSection(await MemberAsync(clubId, ct), section);
+
+    public async Task<(Club Club, Guid Me)> BoardAsync(Guid clubId, ClubSection section, CancellationToken ct) =>
+        EnsureSection(await BoardAsync(clubId, ct), section);
+
+    private static (Club Club, Guid Me) EnsureSection((Club Club, Guid Me) access, ClubSection section) =>
+        access.Club.HasSection(section) ? access : throw new ForbiddenException("Esta seção está desligada neste clube.");
+
     public async Task<(Club Club, Guid Me)> PresidentAsync(Guid clubId, CancellationToken ct)
     {
         var (club, me) = await MemberAsync(clubId, ct);

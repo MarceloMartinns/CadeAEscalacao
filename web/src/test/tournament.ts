@@ -24,7 +24,7 @@ export const teamEntrant = (id: string, name: string, captain: Person | null, pl
 })
 
 export const fixture = (homeId: string, awayId: string, change: Partial<Fixture> = {}): Fixture => ({
-  id: 'x1', isKnockout: false, round: 1, slot: 0, group: null, homeId, awayId, playsAt: null, homeScore: null, awayScore: null, homePenalties: null, awayPenalties: null, winnerId: null, ...change,
+  id: 'x1', isKnockout: false, round: 1, slot: 0, group: null, homeId, awayId, playsAt: null, homeScore: null, awayScore: null, homePenalties: null, awayPenalties: null, winnerId: null, goals: [], ...change,
 })
 
 export const tournament = (change: Partial<TournamentDetails> = {}, settings: Partial<TournamentSettings> = {}): TournamentDetails => ({

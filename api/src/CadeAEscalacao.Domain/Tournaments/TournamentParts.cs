@@ -120,6 +120,25 @@ public sealed class EntrantPlayer
     public string? Name { get; private init; }
 }
 
+/// <summary>Gols de um jogador de equipe num jogo.</summary>
+public sealed class FixtureGoals
+{
+    internal FixtureGoals(Guid fixtureId, Guid playerId, int count)
+    {
+        FixtureId = fixtureId;
+        PlayerId = playerId;
+        Count = count;
+    }
+
+    public Guid Id { get; private init; } = Guid.CreateVersion7();
+
+    public Guid FixtureId { get; private init; }
+
+    public Guid PlayerId { get; private init; }
+
+    public int Count { get; internal set; }
+}
+
 public sealed class Fixture
 {
     internal Fixture(bool isKnockout, int round, int slot, Guid? homeId, Guid? awayId, int? group = null)

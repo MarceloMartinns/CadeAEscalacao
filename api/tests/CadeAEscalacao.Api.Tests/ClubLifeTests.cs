@@ -55,6 +55,39 @@ public sealed class ClubLifeTests : IDisposable
     }
 
     [Fact]
+    public async Task Sections_TheBoardTurnsThemOff_AndTheContentComesBack()
+    {
+        var (ana, bia, clubId) = await ClubWithTwoAsync();
+        var url = $"/api/clubs/{clubId}";
+        var topic = await ana.CreateAsync($"{url}/topics", new { title = "Churrasco", body = (string?)null });
+        var record = await ana.CreateAsync($"{url}/records", new { title = "Mais gols" });
+        Assert.Equal(HttpStatusCode.Forbidden, (await bia.Http.PutAsJsonAsync($"{url}/sections/Forum", new { enabled = false })).StatusCode);
+
+        string[] sections = ["Forum", "Bets", "Records"];
+        foreach (var section in sections)
+        {
+            await ana.PutAsync($"{url}/sections/{section}", new { enabled = false });
+        }
+
+        Assert.Equal([ClubSection.Forum, ClubSection.Bets, ClubSection.Records], (await bia.GetAsync<ClubDetails>(url)).HiddenSections);
+        foreach (var path in new[] { $"{url}/topics", $"/api/topics/{topic}", $"{url}/bets", $"{url}/records" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await ana.Http.GetAsync(path)).StatusCode);
+        }
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await ana.Http.DeleteAsync($"/api/records/{record}")).StatusCode);
+
+        foreach (var section in sections)
+        {
+            await ana.PutAsync($"{url}/sections/{section}", new { enabled = true });
+        }
+
+        Assert.Equal(topic, Assert.Single(await bia.GetAsync<List<TopicSummary>>($"{url}/topics")).Id);
+        Assert.Single((await bia.GetAsync<ClubRecords>($"{url}/records")).Records);
+        await bia.GetAsync<ClubBets>($"{url}/bets");
+    }
+
+    [Fact]
     public async Task Bets_FriendlyPoolIsSplitAmongWhoGotItRight()
     {
         var (ana, bia, clubId) = await ClubWithTwoAsync();

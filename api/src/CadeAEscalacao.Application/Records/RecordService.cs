@@ -29,7 +29,7 @@ public sealed class RecordService(
 {
     public async Task<ClubRecords> ListAsync(Guid clubId, CancellationToken ct)
     {
-        var (club, me) = await access.MemberAsync(clubId, ct);
+        var (club, me) = await access.MemberAsync(clubId, ClubSection.Records, ct);
         var list = await records.ListByClubAsync(clubId, ct);
         var names = await people.NamesAsync(list.SelectMany(r => r.Marks).Select(m => m.PersonId), images, ct);
         return new ClubRecords(
@@ -44,7 +44,7 @@ public sealed class RecordService(
 
     public async Task<Guid> CreateAsync(Guid clubId, string title, CancellationToken ct)
     {
-        var (club, _) = await access.BoardAsync(clubId, ct);
+        var (club, _) = await access.BoardAsync(clubId, ClubSection.Records, ct);
         var record = ClubRecord.Create(club, title);
         records.Add(record);
         await unitOfWork.SaveAsync(ct);
@@ -56,7 +56,7 @@ public sealed class RecordService(
     public async Task DeleteAsync(Guid recordId, CancellationToken ct)
     {
         var record = await records.GetAsync(recordId, ct);
-        await access.BoardAsync(record.ClubId, ct);
+        await access.BoardAsync(record.ClubId, ClubSection.Records, ct);
         records.Remove(record);
         await unitOfWork.SaveAsync(ct);
     }
@@ -102,7 +102,7 @@ public sealed class RecordService(
     private async Task ManageAsync(Guid recordId, Func<ClubRecord, Club, Task> change, CancellationToken ct)
     {
         var record = await records.GetAsync(recordId, ct);
-        var (club, _) = await access.BoardAsync(record.ClubId, ct);
+        var (club, _) = await access.BoardAsync(record.ClubId, ClubSection.Records, ct);
         await change(record, club);
         await unitOfWork.SaveAsync(ct);
     }

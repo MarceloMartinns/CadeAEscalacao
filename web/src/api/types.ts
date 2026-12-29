@@ -98,6 +98,8 @@ export interface ClubSummary { id: string; profile: ClubProfile; crestUrl: strin
 export interface Skill { id: string; name: string }
 /** O tipo vale em todos os campeonatos individuais do clube. A nota só vem para a diretoria. */
 export interface ClubMember { person: Person; role: ClubRole; kind: PlayerKind; positions: Position[]; rating: number | null }
+/** Seções que a diretoria pode desligar. */
+export type ClubSection = 'Forum' | 'Bets' | 'Records'
 export interface ClubDetails {
   id: string
   profile: ClubProfile
@@ -112,6 +114,7 @@ export interface ClubDetails {
   joinRequests: { id: string; person: Person }[]
   /** Convites esperando resposta; só a diretoria recebe. */
   invitations: { id: string; person: Person }[]
+  hiddenSections: ClubSection[]
 }
 export interface PersonSkills {
   person: Person
@@ -295,6 +298,8 @@ export interface GameEntry {
   recentGames: number
   positions: Position[]
   rating: number | null
+  /** Gols informados no placar; zero também quando ninguém informou. */
+  goals: number
 }
 export interface GameDayDetails {
   id: string
@@ -362,6 +367,11 @@ export interface StandingLine {
   scoreAgainst: number
   difference: number
 }
+/** Gols de um jogador num jogo. No jogo individual, `playerId` é o id do nome na lista. */
+export interface PlayerGoals {
+  playerId: string
+  goals: number
+}
 export interface Fixture {
   id: string
   isKnockout: boolean
@@ -376,6 +386,8 @@ export interface Fixture {
   homePenalties: number | null
   awayPenalties: number | null
   winnerId: string | null
+  /** Pode não somar o placar: informar é opcional. */
+  goals: PlayerGoals[]
 }
 /** Quem disputa: uma equipe, uma pessoa ou um clube. Convites e pedidos só vêm para quem organiza e para o interessado. */
 export interface Entrant {

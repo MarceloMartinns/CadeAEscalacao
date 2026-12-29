@@ -56,6 +56,9 @@ public sealed class GameEntry
     public bool IsPlaying { get; internal set; }
 
     public Side? Side { get; internal set; }
+
+    /// <summary>Gols que fez no jogo, se alguém informou.</summary>
+    public int Goals { get; internal set; }
 }
 
 /// <summary>Quem tem vaga e quem espera, em ordem de prioridade.</summary>

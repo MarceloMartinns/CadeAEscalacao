@@ -29,6 +29,8 @@ internal sealed record InvitationResponse(bool Joined);
 
 internal sealed record VoteRequest(IReadOnlyList<SkillScore> Scores);
 
+internal sealed record SectionRequest(bool Enabled);
+
 internal sealed record AnswerRequest(bool Accept);
 
 internal sealed record FriendlyResultRequest(int Score, int OpponentScore);
@@ -65,6 +67,8 @@ internal static class ClubEndpoints
             service.UpdateAsync(clubId, request, ct));
         club.MapDelete("/", (Guid clubId, ClubService service, CancellationToken ct) => service.DeleteAsync(clubId, ct));
         club.MapPut("/contact", (Guid clubId, ClubContact request, ClubService service, CancellationToken ct) => service.UpdateContactAsync(clubId, request, ct));
+        club.MapPut("/sections/{section}", (Guid clubId, ClubSection section, SectionRequest request, ClubService service, CancellationToken ct) =>
+            service.SetSectionAsync(clubId, section, request.Enabled, ct));
         // O corpo é a própria imagem.
         club.MapPut("/crest", (Guid clubId, Stream image, ClubService service, CancellationToken ct) => service.SetCrestAsync(clubId, image, ct));
         club.MapDelete("/crest", (Guid clubId, ClubService service, CancellationToken ct) => service.RemoveCrestAsync(clubId, ct));

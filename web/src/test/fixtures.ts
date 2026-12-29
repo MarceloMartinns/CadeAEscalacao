@@ -42,7 +42,7 @@ export const clubSummary = (role: ClubRole = 'President', profile = clubProfile(
 export const member = (who: Person, change: Partial<ClubMember> = {}): ClubMember => ({ person: who, role: 'Member', kind: 'Regular', positions: [], rating: null, ...change })
 
 export const clubDetails = (role: ClubRole = 'President', profile = clubProfile()): ClubDetails => ({
-  id: 'c1', profile, contact: { pixKey: null, contact: null, isContactHidden: false }, crestUrl: null, myId: ana.id, myRole: role, skills: [], joinRequests: [], invitations: [], members: [member(ana, { role })], availablePositions: ['Goalkeeper', 'Ala', 'Setter'],
+  id: 'c1', profile, contact: { pixKey: null, contact: null, isContactHidden: false }, crestUrl: null, myId: ana.id, myRole: role, skills: [], joinRequests: [], invitations: [], hiddenSections: [], members: [member(ana, { role })], availablePositions: ['Goalkeeper', 'Ala', 'Setter'],
 })
 
 const player = (who: Person): ChampionshipPlayer => ({ person: who, kind: 'Regular', positions: ['Ala'], rating: null, partnerId: null })
@@ -65,7 +65,7 @@ export const gameSummary = (change: Partial<GameDaySummary> = {}): GameDaySummar
 })
 
 export const gameEntry = (who: Person, change: Partial<GameEntry> = {}): GameEntry => ({
-  id: `e-${who.name.toLowerCase()}`, person: who, kind: 'Regular', side: null, recentGames: 0, positions: ['Ala'], rating: null, ...change,
+  id: `e-${who.name.toLowerCase()}`, person: who, kind: 'Regular', side: null, recentGames: 0, positions: ['Ala'], rating: null, goals: 0, ...change,
 })
 
 /** Lista aberta com Ana de professora, Bia de dupla e mais três; quem vê é a diretoria. */

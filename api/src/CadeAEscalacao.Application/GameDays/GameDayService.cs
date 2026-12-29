@@ -14,8 +14,9 @@ public sealed record GameDaySummary(
 
 /// <param name="Person">Nulo para goleiro de aluguel ou nome não identificado na planilha.</param>
 /// <param name="RecentGames">Jogos recentes, usados na ordem dos suplentes.</param>
+/// <param name="Goals">Gols informados junto com o placar. Zero também quando ninguém informou.</param>
 public sealed record GameEntryDto(
-    Guid Id, PersonDto? Person, PlayerKind? Kind, Side? Side, int RecentGames, IReadOnlyList<Position> Positions, int? Rating);
+    Guid Id, PersonDto? Person, PlayerKind? Kind, Side? Side, int RecentGames, IReadOnlyList<Position> Positions, int? Rating, int Goals);
 
 /// <param name="CanManageList">Colocar e tirar qualquer nome e reabrir a lista: o professor do jogo e a diretoria.</param>
 public sealed record GameDayPermissions(
@@ -75,7 +76,7 @@ public sealed class GameDayService(
             var player = entry.PersonId is { } personId ? club.FindMember(personId) : null;
             return new GameEntryDto(
                 entry.Id, entry.PersonId is { } pid ? names[pid] : null, entry.Kind, entry.Side,
-                recent.GetValueOrDefault(entry.PersonId ?? Guid.Empty), player?.Positions ?? [], isBoard ? player?.Rating : null);
+                recent.GetValueOrDefault(entry.PersonId ?? Guid.Empty), player?.Positions ?? [], isBoard ? player?.Rating : null, entry.Goals);
         }
 
         return new GameDayDetails(
@@ -214,13 +215,13 @@ public sealed class GameDayService(
     }, ct);
 
     /// <summary>Lança o placar. Na primeira vez, avisa quem jogou que a votação abriu; correções do placar não avisam de novo.</summary>
-    public async Task RegisterResultAsync(Guid id, int scoreA, int scoreB, CancellationToken ct)
+    public async Task RegisterResultAsync(Guid id, int scoreA, int scoreB, IReadOnlyList<PlayerGoals>? goals, CancellationToken ct)
     {
         var context = await LoadAsync(id, ct);
         EnsureBoard(context);
         var (day, championship) = (context.Day, context.Championship);
         var opensVoting = day.Status != GameDayStatus.Finished;
-        day.RegisterResult(championship.Modality, scoreA, scoreB);
+        day.RegisterResult(championship.Modality, scoreA, scoreB, goals);
         await unitOfWork.SaveAsync(ct);
         if (opensVoting)
         {

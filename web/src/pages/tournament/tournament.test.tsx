@@ -156,7 +156,7 @@ describe('campeonato aberto', () => {
       { kind: 'Individual', modality: null, sport: 'Tênis', allowsDraw: false },
     ))
     serve({ [`PUT ${url}/fixtures/x1/result`]: undefined })
-    await user.click(await screen.findByRole('button', { name: 'Lançar placar' }))
+    await user.click(await screen.findByRole('button', { name: 'Lançar placar: Bia x Caio' }))
     await user.type(screen.getByRole('spinbutton', { name: 'Bia' }), '2')
     await user.type(screen.getByRole('spinbutton', { name: 'Caio' }), '2')
     expect(screen.getByText('Este campeonato não tem empate.')).toBeInTheDocument()
@@ -164,7 +164,30 @@ describe('campeonato aberto', () => {
     await user.clear(screen.getByRole('spinbutton', { name: 'Caio' }))
     await user.type(screen.getByRole('spinbutton', { name: 'Caio' }), '1')
     await user.click(button('Salvar placar'))
-    await waitFor(() => expect(writes()[0].body).toEqual({ homeScore: 2, awayScore: 1, penalties: null }))
+    await waitFor(() => expect(writes()[0].body).toEqual({ homeScore: 2, awayScore: 1, penalties: null, goals: [] }))
+  })
+
+  it('o placar aceita quantos gols cada jogador fez, sem obrigar', async () => {
+    const played = fixture('e1', 'e2', { homeScore: 4, awayScore: 1, winnerId: 'e1', goals: [{ playerId: 'e1-p-bia', goals: 3 }] })
+    const user = open(tournament({ status: 'Rounds', entrants: [teamEntrant('e1', 'Raios', bia, [bia, ana]), teamEntrant('e2', 'Trovões', caio, [caio])], fixtures: [played] }))
+    serve({ [`PUT ${url}/fixtures/x1/result`]: undefined })
+    expect(await screen.findByText('Bia (3)')).toBeInTheDocument()
+    await user.click(button('Corrigir placar: Raios x Trovões'))
+    const drawer = within(await screen.findByRole('dialog'))
+    expect(drawer.getByText('3 de 4 com autor')).toBeInTheDocument()
+    await user.click(drawer.getByRole('button', { name: 'Mais um gol de Ana' }))
+    expect(drawer.getByText('4 de 4 com autor')).toBeInTheDocument()
+    expect(drawer.getByText('0 de 1 com autor')).toBeInTheDocument()
+
+    // Baixar o placar depois não pode deixar gols sobrando.
+    await user.clear(drawer.getByRole('spinbutton', { name: 'Raios (gols)' }))
+    await user.type(drawer.getByRole('spinbutton', { name: 'Raios (gols)' }), '2')
+    expect(drawer.getByText('Passou do placar: 4 de 2')).toBeInTheDocument()
+    expect(button('Salvar placar')).toBeDisabled()
+    await user.click(drawer.getByRole('button', { name: 'Tirar gol de Bia' }))
+    await user.click(drawer.getByRole('button', { name: 'Tirar gol de Bia' }))
+    await user.click(button('Salvar placar'))
+    await waitFor(() => expect(writes()[0].body).toEqual({ homeScore: 2, awayScore: 1, penalties: null, goals: [{ playerId: 'e1-p-bia', goals: 1 }, { playerId: 'e1-p-ana', goals: 1 }] }))
   })
 
   it('excluir pede confirmação e volta para a lista', async () => {

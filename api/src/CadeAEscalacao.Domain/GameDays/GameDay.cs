@@ -320,10 +320,18 @@ public sealed class GameDay : AggregateRoot
     }
 
     /// <summary>Registra ou corrige o placar.</summary>
-    public void RegisterResult(Modality modality, int scoreA, int scoreB)
+    /// <param name="goals">Quem fez os gols, pelo nome na lista. Opcional; substitui o que havia antes.</param>
+    public void RegisterResult(Modality modality, int scoreA, int scoreB, IReadOnlyCollection<PlayerGoals>? goals = null)
     {
         Guard.Ensure(Status is GameDayStatus.LineupReady or GameDayStatus.Finished, "A escalação ainda não está pronta.");
         ModalityRules.For(modality).EnsureScore(scoreA, scoreB);
+
+        var scored = PlayerGoals.Read(modality, goals);
+        Guard.Ensure(scored.Keys.All(id => GetEntry(id).IsPlaying), "Só quem jogou pode ter gols.");
+        PlayerGoals.EnsureFit(scored.Where(g => GetEntry(g.Key).Side == Side.A).Select(g => g.Value), scoreA);
+        PlayerGoals.EnsureFit(scored.Where(g => GetEntry(g.Key).Side == Side.B).Select(g => g.Value), scoreB);
+
+        _entries.ForEach(e => e.Goals = scored.GetValueOrDefault(e.Id));
         (ScoreA, ScoreB, Difference, Status) = (scoreA, scoreB, scoreA - scoreB, GameDayStatus.Finished);
     }
 

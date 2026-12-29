@@ -1,8 +1,7 @@
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
-import { Button, Rating, SearchField, Select, TextField, Typography } from '@tessera-ts/assets'
+import { Button, Rating, SearchField, Select, Typography } from '@tessera-ts/assets'
 import { useState } from 'react'
-import { useNavigate } from 'react-router'
 import { api, useAction } from '../../api/client'
 import type { ClubMember, Person } from '../../api/types'
 import { FormDrawer } from '../../components/SideDrawer'
@@ -14,16 +13,14 @@ import { MemberForm, RegularsForm } from './MemberForms'
 import { MembersTable } from './MembersTable'
 
 type Dialog =
-  | { kind: 'add' | 'delete' | 'regulars' }
+  | { kind: 'add' | 'regulars' }
   | { kind: 'edit'; member: ClubMember }
   | { kind: 'remove' | 'transfer'; person: Person }
   | { kind: 'approve'; person: Person; requestId: string }
 
 export function MembersTab({ club, isBoard }: ClubTabProps) {
-  const navigate = useNavigate()
   const { run, pending } = useAction()
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  const [text, setText] = useState('')
   const [existingId, setExistingId] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const shown = club.members.filter(({ person }) => matchesSearch(search, person.name, person.fullName))
@@ -32,7 +29,6 @@ export function MembersTab({ club, isBoard }: ClubTabProps) {
   const guests = club.members.filter((m) => !m.person.hasAccount)
 
   function open(next: Dialog) {
-    setText('')
     setExistingId(null)
     setDialog(next)
   }
@@ -117,7 +113,6 @@ export function MembersTab({ club, isBoard }: ClubTabProps) {
             {isBoard && <Button onClick={() => open({ kind: 'add' })}>Adicionar jogador</Button>}
             {isBoard && <Button variant="outlined" onClick={() => open({ kind: 'regulars' })}>Definir mensalistas</Button>}
             {!isPresident && <Button variant="text" textColor="error.main" onClick={() => { const mine = club.members.find((m) => m.person.id === club.myId); if (mine) open({ kind: 'remove', person: mine.person }) }}>Sair do clube</Button>}
-            {isPresident && <Button variant="text" textColor="error.main" onClick={() => open({ kind: 'delete' })}>Excluir clube</Button>}
           </>
         )}
       >
@@ -131,18 +126,6 @@ export function MembersTab({ club, isBoard }: ClubTabProps) {
       {dialog?.kind === 'add' && <AddPlayerDrawer clubId={club.id} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'edit' && <MemberForm club={club} member={dialog.member} onClose={() => setDialog(null)} />}
       {dialog?.kind === 'regulars' && <RegularsForm club={club} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'delete' && (
-        <FormDrawer
-          {...form} danger title="Excluir clube" submitLabel="Excluir para sempre" disabled={text !== club.profile.name}
-          onSubmit={() => void run(async () => {
-            await api.delete(url)
-            navigate('/clubes')
-          }, 'Clube excluído.')}
-        >
-          <Typography>Campeonatos, jogos e classificações do clube serão apagados. Não dá para desfazer.</Typography>
-          <TextField label={`Digite "${club.profile.name}" para confirmar`} value={text} onChange={setText} />
-        </FormDrawer>
-      )}
       {dialog?.kind === 'remove' && (
         <FormDrawer
           {...form} danger title={dialog.person.id === club.myId ? 'Sair do clube' : `Remover ${dialog.person.name}`} submitLabel={dialog.person.id === club.myId ? 'Sair' : 'Remover'}

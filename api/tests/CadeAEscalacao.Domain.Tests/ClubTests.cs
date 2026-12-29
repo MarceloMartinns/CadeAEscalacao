@@ -21,6 +21,21 @@ public sealed class ClubTests
     }
 
     [Fact]
+    public void Sections_StartOn_AndEachOneIsTurnedOffAndOnByItself()
+    {
+        Assert.Empty(_club.HiddenSections);
+
+        _club.SetSection(ClubSection.Bets, false);
+        _club.SetSection(ClubSection.Bets, false);
+        _club.SetSection(ClubSection.Records, false);
+        Assert.Equal([ClubSection.Bets, ClubSection.Records], _club.HiddenSections);
+
+        _club.SetSection(ClubSection.Bets, true);
+        Assert.Equal([ClubSection.Records], _club.HiddenSections);
+        Assert.Throws<DomainException>(() => _club.SetSection((ClubSection)99, false));
+    }
+
+    [Fact]
     public void Invitation_IsAcceptedOrDeclinedByThePerson_OrCancelledByTheBoard()
     {
         var (bia, caio, davi) = (Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());

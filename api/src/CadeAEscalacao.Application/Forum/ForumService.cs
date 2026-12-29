@@ -1,5 +1,6 @@
 using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Common;
+using CadeAEscalacao.Domain.Clubs;
 using CadeAEscalacao.Domain.Forum;
 
 namespace CadeAEscalacao.Application.Forum;
@@ -42,7 +43,7 @@ public sealed class ForumService(
 {
     public async Task<IReadOnlyList<TopicSummary>> ListAsync(Guid clubId, CancellationToken ct)
     {
-        var (_, me) = await access.MemberAsync(clubId, ct);
+        var (_, me) = await access.MemberAsync(clubId, ClubSection.Forum, ct);
         var list = await topics.ListByClubAsync(clubId, ct);
         var names = await people.NamesAsync(list.Select(t => t.AuthorId), images, ct);
         return
@@ -59,7 +60,7 @@ public sealed class ForumService(
 
     public async Task<Guid> CreateAsync(Guid clubId, TopicRequest request, CancellationToken ct)
     {
-        var (club, me) = await access.MemberAsync(clubId, ct);
+        var (club, me) = await access.MemberAsync(clubId, ClubSection.Forum, ct);
         var topic = Topic.Create(club, me, request.Title, request.Body, request.Options ?? [], clock.GetUtcNow());
         topics.Add(topic);
         await unitOfWork.SaveAsync(ct);
@@ -122,7 +123,7 @@ public sealed class ForumService(
     private async Task<(Topic Topic, Domain.Clubs.Club Club, Guid Me)> LoadAsync(Guid topicId, CancellationToken ct)
     {
         var topic = await topics.GetAsync(topicId, ct);
-        var (club, me) = await access.MemberAsync(topic.ClubId, ct);
+        var (club, me) = await access.MemberAsync(topic.ClubId, ClubSection.Forum, ct);
         return (topic, club, me);
     }
 }

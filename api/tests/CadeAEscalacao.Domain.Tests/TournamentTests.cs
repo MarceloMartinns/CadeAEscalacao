@@ -48,6 +48,37 @@ public sealed class TournamentTests
         }
     }
 
+    [Fact]
+    public void RegisterResult_WithGoals_OnlyFromTheTwoTeamsAndWithinTheScore()
+    {
+        var tournament = Open(TournamentKind.Teams);
+        var home = tournament.AddTeam(Sheet("Raios", Bia) with { GuestNames = ["Zeca"] });
+        var away = tournament.AddTeam(Sheet("Trovões", Caio));
+        var other = tournament.AddTeam(Sheet("Ventos", Ana));
+        tournament.Start([home.Id, away.Id, other.Id]);
+        var game = tournament.Fixtures.Single(f => new[] { f.HomeId, f.AwayId }.ToHashSet().SetEquals([home.Id, away.Id]));
+        Guid Player(Entrant team, Guid? person) => tournament.PlayersOf(team.Id).Single(p => p.PersonId == person).Id;
+        var (bia, zeca, caio) = (Player(home, Bia), Player(home, null), Player(away, Caio));
+        void Score(params PlayerGoals[] goals) => tournament.RegisterResult(game.Id, 2, 2, null, goals);
+
+        Assert.Throws<DomainException>(() => Score(new PlayerGoals(Player(other, Ana), 1)));
+        Assert.Throws<DomainException>(() => Score(new PlayerGoals(bia, 2), new PlayerGoals(zeca, 1)));
+        Assert.False(game.HasResult);
+
+        Score(new PlayerGoals(bia, 1), new PlayerGoals(zeca, 1), new PlayerGoals(caio, 1));
+        Score(new PlayerGoals(bia, 2), new PlayerGoals(caio, 1));
+        Assert.Equal([(bia, 2), (caio, 1)], tournament.Goals.OrderByDescending(g => g.Count).Select(g => (g.PlayerId, g.Count)));
+
+        // Quem tem gols não some da equipe por uma edição; quem não tem, sai.
+        Assert.Throws<DomainException>(() => tournament.UpdateTeam(home.Id, Sheet("Raios") with { GuestNames = ["Zeca"] }));
+        tournament.UpdateTeam(home.Id, Sheet("Raios", Bia));
+
+        // Quem sai do clube leva os gols; o placar fica.
+        tournament.RemovePlayer(Bia);
+        Assert.Equal(caio, Assert.Single(tournament.Goals).PlayerId);
+        Assert.Equal((2, 2), (game.HomeScore, game.AwayScore));
+    }
+
     [Theory]
     [InlineData(2)]
     [InlineData(5)]

@@ -38,17 +38,19 @@ export function RecentResults({ results }: { results: RecentResult[] }) {
   )
 }
 
-/** O que cada cor quer dizer. */
+/** O que cada cor quer dizer. À direita na tela larga, embaixo das estrelas; à esquerda, em duas colunas, no celular. */
 export function RecentResultsLegend({ allowsDraw }: { allowsDraw: boolean }) {
   const shown: (GameOutcome | null)[] = allowsDraw ? ['Win', 'Draw', 'Loss', null] : ['Win', 'Loss', null]
   return (
-    <Stack direction="row" sx={{ mt: 1.5, columnGap: 2, rowGap: 0.5, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'flex-end' }}>
-      {shown.map((outcome) => (
-        <Stack key={styleOf(outcome).label} direction="row" sx={{ gap: 0.5, alignItems: 'center' }}>
-          <Box component="span" aria-hidden sx={{ display: 'inline-flex' }}><OutcomeStar outcome={outcome} label="Legenda" /></Box>
-          <Typography component="span" fontSize={13} textColor="text.secondary">{styleOf(outcome).label}</Typography>
-        </Stack>
-      ))}
+    <Stack sx={{ mt: 1.5, columnGap: 2, rowGap: 0.75, flexDirection: { xs: 'column', md: 'row' }, alignItems: { xs: 'flex-start', md: 'center' }, justifyContent: 'flex-end' }}>
+      <Box sx={{ display: { xs: 'grid', sm: 'flex' }, gridTemplateColumns: 'repeat(2, auto)', columnGap: { xs: 3, sm: 2 }, rowGap: 0.5 }}>
+        {shown.map((outcome) => (
+          <Stack key={styleOf(outcome).label} direction="row" sx={{ gap: 0.5, alignItems: 'center' }}>
+            <Box component="span" aria-hidden sx={{ display: 'inline-flex' }}><OutcomeStar outcome={outcome} label="Legenda" /></Box>
+            <Typography component="span" fontSize={13} textColor="text.secondary">{styleOf(outcome).label}</Typography>
+          </Stack>
+        ))}
+      </Box>
       <Typography component="span" fontSize={13} textColor="text.secondary">Últimos 5 jogos do campeonato; o mais recente fica à direita.</Typography>
     </Stack>
   )

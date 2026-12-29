@@ -78,7 +78,7 @@ public sealed class BetService(
 {
     public async Task<ClubBets> ListAsync(Guid clubId, CancellationToken ct)
     {
-        var (club, me) = await access.MemberAsync(clubId, ct);
+        var (club, me) = await access.MemberAsync(clubId, ClubSection.Bets, ct);
         var book = await BookAsync(club, ct);
         var markets = book.Markets.Where(m => m.Status is BetMarketStatus.Open || m.Wagers.Count > 0).ToList();
         var names = await people.NamesAsync(
@@ -111,7 +111,7 @@ public sealed class BetService(
 
     public async Task BetOnFriendlyAsync(Guid clubId, Guid friendlyId, WagerRequest request, CancellationToken ct)
     {
-        var (club, me) = await access.MemberAsync(clubId, ct);
+        var (club, me) = await access.MemberAsync(clubId, ClubSection.Bets, ct);
         var friendly = await friendlies.GetAsync(friendlyId, ct);
         if (friendly.ClubId != clubId && friendly.OpponentClubId != clubId)
         {
@@ -137,7 +137,7 @@ public sealed class BetService(
 
     public async Task BetOnSeasonAsync(Guid clubId, Guid seasonId, WagerRequest request, CancellationToken ct)
     {
-        var (club, me) = await access.MemberAsync(clubId, ct);
+        var (club, me) = await access.MemberAsync(clubId, ClubSection.Bets, ct);
         var (championship, season) = await SeasonAsync(clubId, seasonId, ct);
         var picked = Guid.TryParse(request.Pick, out var id) ? id : throw new DomainException("Escolha um membro do clube.");
         var isOpen = BetRules.IsOpen(season, await gameDays.ListByChampionshipsAsync([championship.Id], ct), clock.Today());
@@ -158,7 +158,7 @@ public sealed class BetService(
 
     public async Task CancelFriendlyBetAsync(Guid clubId, Guid friendlyId, CancellationToken ct)
     {
-        var (_, me) = await access.MemberAsync(clubId, ct);
+        var (_, me) = await access.MemberAsync(clubId, ClubSection.Bets, ct);
         var friendly = await friendlies.GetAsync(friendlyId, ct);
         Guard(BetRules.IsOpen(friendly, clock.GetUtcNow()), "As apostas deste amistoso estão fechadas.");
         await RemoveAsync(clubId, me, w => w.FriendlyId == friendlyId, ct);
@@ -166,7 +166,7 @@ public sealed class BetService(
 
     public async Task CancelSeasonBetAsync(Guid clubId, Guid seasonId, CancellationToken ct)
     {
-        var (_, me) = await access.MemberAsync(clubId, ct);
+        var (_, me) = await access.MemberAsync(clubId, ClubSection.Bets, ct);
         var (championship, season) = await SeasonAsync(clubId, seasonId, ct);
         Guard(BetRules.IsOpen(season, await gameDays.ListByChampionshipsAsync([championship.Id], ct), clock.Today()), "As apostas desta temporada estão fechadas.");
         await RemoveAsync(clubId, me, w => w.SeasonId == seasonId, ct);

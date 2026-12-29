@@ -52,6 +52,7 @@ public sealed record SkillDto(Guid Id, string Name);
 
 /// <param name="JoinRequests">Só vem preenchido para a diretoria.</param>
 /// <param name="Invitations">Convites esperando resposta. Só vem preenchido para a diretoria.</param>
+/// <param name="HiddenSections">Seções que a diretoria desligou.</param>
 public sealed record ClubDetails(
     Guid Id,
     ClubRequest Profile,
@@ -63,7 +64,8 @@ public sealed record ClubDetails(
     IReadOnlyList<Position> AvailablePositions,
     IReadOnlyList<SkillDto> Skills,
     IReadOnlyList<JoinRequestDto> JoinRequests,
-    IReadOnlyList<ClubInvitationDto> Invitations);
+    IReadOnlyList<ClubInvitationDto> Invitations,
+    IReadOnlyList<ClubSection> HiddenSections);
 
 public sealed class ClubService(
     ClubAccess access,
@@ -108,7 +110,8 @@ public sealed class ClubService(
             club.AvailablePositions,
             [.. club.Skills.Select(s => new SkillDto(s.Id, s.Name))],
             [.. requests.Select(r => new JoinRequestDto(r.Id, names[r.PersonId]))],
-            [.. invitations.Select(i => new ClubInvitationDto(i.Id, names[i.PersonId])).OrderBy(i => i.Person.Name)]);
+            [.. invitations.Select(i => new ClubInvitationDto(i.Id, names[i.PersonId])).OrderBy(i => i.Person.Name)],
+            club.HiddenSections);
     }
 
     public async Task<Guid> CreateAsync(ClubRequest request, CancellationToken ct)
@@ -124,6 +127,9 @@ public sealed class ClubService(
 
     public Task UpdateContactAsync(Guid clubId, ClubContact contact, CancellationToken ct) =>
         AsBoardAsync(clubId, club => club.UpdateContact(contact), ct);
+
+    public Task SetSectionAsync(Guid clubId, ClubSection section, bool enabled, CancellationToken ct) =>
+        AsBoardAsync(clubId, club => club.SetSection(section, enabled), ct);
 
     public async Task SetCrestAsync(Guid clubId, Stream image, CancellationToken ct)
     {

@@ -117,6 +117,8 @@ internal sealed class ClubConfiguration : IEntityTypeConfiguration<Club>
         builder.Ignore(c => c.PresidentId);
         builder.Ignore(c => c.AvailablePositions);
         builder.Property(c => c.Modalities).HasConversion(EnumList<Modality>.Converter, EnumList<Modality>.Comparer);
+        builder.Property(c => c.HiddenSections)
+            .HasConversion(EnumList<ClubSection>.Converter, EnumList<ClubSection>.Comparer).HasDefaultValue(new List<ClubSection>());
         builder.HasParts(c => c.Members, "club_members", "ClubId", m =>
         {
             m.Property(x => x.Positions).HasConversion(EnumList<Position>.Converter, EnumList<Position>.Comparer);
@@ -266,6 +268,8 @@ internal sealed class TournamentConfiguration : IEntityTypeConfiguration<Tournam
             f.Ignore(x => x.HasResult);
             f.Ignore(x => x.WinnerId);
         });
+        builder.HasParts(t => t.Goals, "tournament_goals", "TournamentId", g =>
+            g.HasIndex(nameof(FixtureGoals.FixtureId), nameof(FixtureGoals.PlayerId)).IsUnique());
     }
 }
 

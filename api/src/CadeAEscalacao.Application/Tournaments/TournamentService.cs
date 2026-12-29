@@ -74,9 +74,11 @@ public sealed record EntrantDto(
 
 public sealed record StandingsTable(int? Group, IReadOnlyList<StandingLine> Lines);
 
+/// <param name="Goals">Gols por jogador das equipes. Pode não somar o placar: informar é opcional.</param>
 public sealed record FixtureDto(
     Guid Id, bool IsKnockout, int Round, int Slot, int? Group, Guid? HomeId, Guid? AwayId, DateTimeOffset? PlaysAt,
-    int? HomeScore, int? AwayScore, int? HomePenalties, int? AwayPenalties, Guid? WinnerId);
+    int? HomeScore, int? AwayScore, int? HomePenalties, int? AwayPenalties, Guid? WinnerId,
+    IReadOnlyList<PlayerGoals> Goals);
 
 /// <summary>Membro que pode entrar numa equipe do campeonato interno.</summary>
 /// <param name="Age">Nula para quem não tem cadastro.</param>
@@ -189,6 +191,7 @@ public sealed class TournamentService(
             _ => [],
         };
         var today = clock.Today();
+        var goals = tournament.Goals.ToLookup(g => g.FixtureId, g => new PlayerGoals(g.PlayerId, g.Count));
 
         return new TournamentDetails(
             tournament.Id,
@@ -208,7 +211,7 @@ public sealed class TournamentService(
             [
                 .. tournament.Fixtures.OrderBy(f => f.IsKnockout).ThenBy(f => f.Round).ThenBy(f => f.Group).ThenBy(f => f.Slot).Select(f => new FixtureDto(
                     f.Id, f.IsKnockout, f.Round, f.Slot, f.Group, f.HomeId, f.AwayId, f.PlaysAt,
-                    f.HomeScore, f.AwayScore, f.HomePenalties, f.AwayPenalties, f.WinnerId)),
+                    f.HomeScore, f.AwayScore, f.HomePenalties, f.AwayPenalties, f.WinnerId, [.. goals[f.Id]])),
             ],
             isManagedClub
                 ? [.. owner!.Members.Select(m => new TournamentCandidate(names[m.PersonId], records[m.PersonId].AgeOn(today))).OrderBy(c => c.Person.Name)]
@@ -346,8 +349,9 @@ public sealed class TournamentService(
     public Task ScheduleAsync(Guid id, Guid fixtureId, DateTimeOffset? playsAt, CancellationToken ct) =>
         AsOrganizerAsync(id, t => t.Schedule(fixtureId, playsAt), ct);
 
-    public Task RegisterResultAsync(Guid id, Guid fixtureId, int homeScore, int awayScore, PenaltyScore? penalties, CancellationToken ct) =>
-        AsOrganizerAsync(id, t => t.RegisterResult(fixtureId, homeScore, awayScore, penalties), ct);
+    public Task RegisterResultAsync(
+        Guid id, Guid fixtureId, int homeScore, int awayScore, PenaltyScore? penalties, IReadOnlyList<PlayerGoals>? goals, CancellationToken ct) =>
+        AsOrganizerAsync(id, t => t.RegisterResult(fixtureId, homeScore, awayScore, penalties, goals), ct);
 
     private static TournamentSummary Summary(Tournament t, TournamentRole role) => new(
         t.Id, t.Name, t.Kind, t.Modality, t.Sport, t.Format, t.Status, t.IsPublic, t.StartsOn, t.EndsOn, t.Competitors.Count(), role);

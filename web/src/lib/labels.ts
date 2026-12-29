@@ -68,5 +68,7 @@ export const positionLabel: Record<Position, string> = {
 /** Opções de `Select` a partir de um mapa de rótulos. */
 export const optionsOf = (labels: Record<string, string>): SelectOption[] =>
   Object.entries(labels).map(([value, label]) => ({ value, label }))
+/** "Grupo A", "Grupo B"... a partir do número. */
+export const groupName = (group: number) => `Grupo ${String.fromCharCode(64 + group)}`
 /** "1 equipe", "3 equipes". */
 export const countOf = (count: number, [one, many]: [string, string]) => `${count} ${count === 1 ? one : many}`

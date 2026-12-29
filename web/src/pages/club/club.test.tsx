@@ -193,14 +193,43 @@ describe('clube', () => {
     openSite('/clubes/c1')
     await screen.findByText('Nenhum campeonato individual')
     expect(screen.queryByRole('button', { name: 'Editar clube' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Configurações do clube' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Criar/ })).not.toBeInTheDocument()
   })
 
-  it.each([['President', true], ['VicePresident', false]] as const)('%s vê o botão de excluir o clube: %s', async (role, sees) => {
+  it.each([['President', true], ['VicePresident', false]] as const)('nas configurações, %s vê o botão de excluir o clube: %s', async (role, sees) => {
     signIn(role)
-    openSite('/clubes/c1?aba=membros')
-    await screen.findByRole('button', { name: 'Adicionar jogador' })
+    const user = openSite('/clubes/c1')
+    await user.click(await screen.findByRole('button', { name: 'Configurações do clube' }))
+    expect(await screen.findByRole('switch', { name: 'Bets' })).toBeChecked()
     expect(screen.queryByRole('button', { name: 'Excluir clube' }) !== null).toBe(sees)
+  })
+
+  it('a diretoria desliga uma aba, e ela some da tela', async () => {
+    signIn('VicePresident')
+    const user = openSite('/clubes/c1?aba=campeonatos')
+    await user.click(await screen.findByRole('button', { name: 'Configurações do clube' }))
+    serve({ 'PUT /api/clubs/c1/sections/Bets': undefined, 'GET /api/clubs/c1': { ...clubDetails('VicePresident'), hiddenSections: ['Bets'] } })
+    await user.click(await screen.findByRole('switch', { name: 'Bets' }))
+    await waitFor(() => expect(writes()).toEqual([{ method: 'PUT', url: '/api/clubs/c1/sections/Bets', body: { enabled: false } }]))
+    await waitFor(() => expect(screen.getByRole('switch', { name: 'Bets' })).not.toBeChecked())
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual(['Campeonatos', 'Membros', 'Amistosos', 'Habilidades', 'Resenha', 'Recordes', 'Pagamentos']))
+  })
+
+  it('só exclui o clube depois de digitar o nome dele', async () => {
+    signIn()
+    serve({ 'DELETE /api/clubs/c1': undefined })
+    const user = openSite('/clubes/c1')
+    await user.click(await screen.findByRole('button', { name: 'Configurações do clube' }))
+    await user.click(await screen.findByRole('button', { name: 'Excluir clube' }))
+    const confirm = await screen.findByRole('textbox', { name: 'Digite "Clube Aurora" para confirmar' })
+    await user.type(confirm, 'Clube')
+    expect(button('Excluir para sempre')).toBeDisabled()
+    await user.type(confirm, ' Aurora')
+    await user.click(button('Excluir para sempre'))
+    await waitFor(() => expect(writes()).toEqual([{ method: 'DELETE', url: '/api/clubs/c1', body: undefined }]))
+    await waitFor(() => expect(location.pathname).toBe('/clubes'))
   })
 
   it('procura membro pelo nome ou nome completo, sem ligar para acentos', async () => {
