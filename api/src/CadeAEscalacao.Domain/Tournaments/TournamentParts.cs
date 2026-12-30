@@ -86,8 +86,8 @@ public sealed class Entrant
 
     public EntrantStatus Status { get; internal set; }
 
-    /// <summary>O competidor ou, por equipes, o responsável pela equipe. Nulo para clube e para quem o organizador colocou só pelo nome.</summary>
-    public Guid? PersonId { get; internal init; }
+    /// <summary>O competidor ou, por equipes, o responsável pela equipe. Nulo para clube, para quem o organizador colocou só pelo nome e quando o responsável excluiu a conta.</summary>
+    public Guid? PersonId { get; internal set; }
 
     public Guid? ClubId { get; internal init; }
 

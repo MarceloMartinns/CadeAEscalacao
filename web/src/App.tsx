@@ -9,8 +9,11 @@ import { ChampionshipPage } from './pages/championship/ChampionshipPage'
 import { GameDayPage } from './pages/championship/GameDayPage'
 import { ClubPage } from './pages/club/ClubPage'
 import { ClubsPage } from './pages/club/ClubsPage'
+import { GuidePage } from './pages/help/GuidePage'
 import { HomePage } from './pages/HomePage'
 import { NotFoundPage } from './pages/NotFoundPage'
+import { DeleteAccountButton } from './pages/privacy/MyData'
+import { PRIVACY, PrivacyPage } from './pages/privacy/PrivacyPage'
 import { ProfileForm, ProfilePage } from './pages/ProfilePage'
 import { TournamentPage } from './pages/tournament/TournamentPage'
 import { TournamentsPage } from './pages/tournament/TournamentsPage'
@@ -36,8 +39,10 @@ export function App() {
           <Route path="/esqueci-senha" element={<ForgotPassword />} />
           <Route path="/redefinir-senha" element={<ResetPassword />} />
         </Route>
+        <Route path={PRIVACY} element={<AuthPage wide><PrivacyPage /></AuthPage>} />
         <Route element={<RequireProfile />}>
           <Route index element={<HomePage />} />
+          <Route path="/como-usar" element={<GuidePage />} />
           <Route path="/perfil" element={<ProfilePage />} />
           <Route path="/clubes" element={<ClubsPage />} />
           <Route path="/clubes/:id" element={<ClubPage />} />
@@ -57,5 +62,5 @@ function RequireProfile() {
   const me = useGet<Me>('/api/me')
   if (me.error && !me.data) return <Navigate to="/entrar" replace />
   if (!me.data) return <Skeleton variant="rectangular" height="100vh" />
-  return me.data.profile ? <Outlet /> : <AuthPage wide><ProfileForm me={me.data} /></AuthPage>
+  return me.data.profile ? <Outlet /> : <AuthPage wide><ProfileForm me={me.data} /><DeleteAccountButton /></AuthPage>
 }

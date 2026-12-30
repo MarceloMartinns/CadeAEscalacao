@@ -8,6 +8,7 @@ using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Infrastructure;
 using CadeAEscalacao.Infrastructure.Notifications;
 using CadeAEscalacao.Infrastructure.Storage;
+using FluentValidation;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,6 +16,8 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? throw new InvalidOperationException("Configure ConnectionStrings:Default nos User Secrets (veja o README).");
 
 builder.Services.AddApplication();
+// Os validadores deste projeto são internos, e o FluentValidation pula os internos se não for avisado.
+builder.Services.AddValidatorsFromAssemblyContaining<Program>(includeInternalTypes: true);
 builder.Services.AddInfrastructure(connectionString);
 builder.Services.AddImageStorage(new SupabaseOptions(builder.Configuration["Supabase:Url"], builder.Configuration["Supabase:SecretKey"]));
 builder.Services.AddPush(new PushOptions(
@@ -61,8 +64,10 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapAuthEndpoints();
+app.MapPrivacyPolicy();
 var api = app.MapGroup("/api").RequireAuthorization().AddEndpointFilter<ValidationFilter>();
 api.MapProfileEndpoints();
+api.MapPersonalDataEndpoints();
 api.MapClubEndpoints();
 api.MapFriendlyEndpoints();
 api.MapChampionshipEndpoints();

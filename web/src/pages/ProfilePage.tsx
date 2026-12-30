@@ -12,6 +12,7 @@ import { PushSettings } from '../components/PushSettings'
 import { parseDate, toIsoDate } from '../lib/format'
 import { saveImage, shownImage, type ImageChange } from '../lib/image'
 import { lateralityLabel, modalityLabel, optionsOf } from '../lib/labels'
+import { MyData } from './privacy/MyData'
 
 export function ProfilePage() {
   const me = useGet<Me>('/api/me')
@@ -19,6 +20,7 @@ export function ProfilePage() {
     <Page title="Meu cadastro" icon="person" subtitle="Estes dados e a foto aparecem na sua ficha para quem é do mesmo clube. E-mail e data de nascimento ficam só com você.">
       <Box sx={{ mb: 2.5 }}><Card padding={24} borderRadius={16}><Async query={me}>{(data) => <ProfileForm me={data} />}</Async></Card></Box>
       <PushSettings />
+      <MyData />
     </Page>
   )
 }

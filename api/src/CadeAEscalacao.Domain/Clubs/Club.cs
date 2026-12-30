@@ -309,6 +309,38 @@ public sealed class Club : AggregateRoot
         _formerMembers.Add(new FormerMember(personId, member.Kind) { Positions = [.. member.Positions], Rating = member.Rating });
     }
 
+    /// <summary>
+    /// Se a pessoa é a presidente e há mais alguém com conta no clube: ela precisa passar a presidência antes de excluir a conta.
+    /// </summary>
+    public bool NeedsSuccessorOf(Guid personId, IReadOnlySet<Guid> accountIds) =>
+        PresidentId == personId && _members.Exists(m => m.PersonId != personId && accountIds.Contains(m.PersonId));
+
+    /// <summary>
+    /// Tira do clube quem excluiu a conta, sem guardar os dados dela para uma volta. O presidente que era a única pessoa com conta
+    /// continua no lugar, porque todo clube tem um; o clube fica fechado e sem contato.
+    /// </summary>
+    public void Forget(Guid personId)
+    {
+        _joinRequests.RemoveAll(r => r.PersonId == personId);
+        _invitations.RemoveAll(i => i.PersonId == personId);
+        _formerMembers.RemoveAll(f => f.PersonId == personId);
+        if (FindMember(personId) is not { } member)
+        {
+            return;
+        }
+
+        if (member.Role != ClubRole.President)
+        {
+            _members.Remove(member);
+            return;
+        }
+
+        _joinRequests.Clear();
+        _invitations.Clear();
+        (IsPublic, PixKey, Contact) = (false, null, null);
+        (member.Positions, member.Rating) = ([], null);
+    }
+
     public void ElectVicePresident(Guid personId)
     {
         var member = GetMember(personId);

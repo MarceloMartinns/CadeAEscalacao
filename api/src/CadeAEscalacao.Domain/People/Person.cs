@@ -32,6 +32,9 @@ public sealed record PersonProfile(
 /// </summary>
 public sealed class Person : AggregateRoot
 {
+    /// <summary>Nome que fica nos jogos antigos de quem excluiu a conta.</summary>
+    public const string RemovedName = "Jogador removido";
+
     private Person(string? nickname) => Nickname = nickname;
 
     /// <summary>Opcional para quem tem cadastro; obrigatório para quem joga sem conta.</summary>
@@ -102,6 +105,19 @@ public sealed class Person : AggregateRoot
         var previous = PhotoPath;
         PhotoPath = path;
         return previous;
+    }
+
+    /// <summary>
+    /// Apaga tudo que identifica a pessoa e desliga a conta dela. O registro fica, só com <see cref="RemovedName"/>, para os
+    /// jogos antigos não mudarem. Devolve a foto, para a imagem ser apagada.
+    /// </summary>
+    public string? Erase()
+    {
+        Nickname = RemovedName;
+        (FirstName, LastName, Email, UserId) = (null, null, null, null);
+        (WeightKg, HeightCm, BirthDate, PreferredFoot, PreferredHand) = (null, null, null, null, null);
+        (Modalities, Positions, MutedNotifications) = ([], [], []);
+        return ChangePhoto(null);
     }
 
     /// <summary>Idade em anos completos, ou nulo sem cadastro.</summary>

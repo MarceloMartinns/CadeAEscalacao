@@ -162,6 +162,26 @@ public sealed class GameDay : AggregateRoot
         }
     }
 
+    /// <summary>Tira da lista aberta quem excluiu a conta. Depois que a lista fecha, o jogo fica como está.</summary>
+    public void Forget(Guid personId)
+    {
+        if (Status != GameDayStatus.ListOpen || FindByPerson(personId) is not { } entry)
+        {
+            return;
+        }
+
+        if (entry.Id == CoachEntryId)
+        {
+            (CoachEntryId, PartnerEntryId) = (null, null);
+        }
+        else if (entry.Id == PartnerEntryId)
+        {
+            PartnerEntryId = null;
+        }
+
+        _entries.Remove(entry);
+    }
+
     public void AddHiredGoalkeeper()
     {
         EnsureListOpen();

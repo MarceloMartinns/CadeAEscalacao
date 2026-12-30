@@ -78,6 +78,8 @@ public interface ISkillVoteRepository
 {
     void Add(SkillVote vote);
 
+    void Remove(SkillVote vote);
+
     Task<IReadOnlyList<SkillVote>> ListByClubAsync(Guid clubId, CancellationToken ct);
 }
 

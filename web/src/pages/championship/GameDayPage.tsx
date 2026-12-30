@@ -11,6 +11,7 @@ import { GuestField } from '../../components/GuestField'
 import { ScorersFields } from '../../components/ScorersFields'
 import { FormDrawer } from '../../components/SideDrawer'
 import { Page } from '../../components/Page'
+import { PositionPills } from '../../components/Positions'
 import { HeroButton, HeroChip } from '../../components/PageHero'
 import { nameOf, PlayerRow, seasonIdOn } from '../../components/PlayerProfile'
 import { Columns, Rows, Section, Toolbar } from '../../components/Section'
@@ -29,6 +30,12 @@ const scopeOf = (day: GameDayDetails, championship?: ChampionshipDetails) => ({
 })
 
 interface Props { day: GameDayDetails; championship?: ChampionshipDetails }
+
+/** Siglas das posições de quem está na lista, ou o aviso de que a pessoa ainda não marcou nenhuma. */
+function EntryPositions({ entry }: { entry: GameEntry }) {
+  if (entry.positions.length > 0) return <PositionPills positions={entry.positions} />
+  return entry.person && <Typography fontSize={14} textColor="text.secondary">sem posição</Typography>
+}
 
 export function GameDayPage() {
   const { id } = useParams()
@@ -91,6 +98,7 @@ function OpenList({ day, championship }: Props) {
             )}>
               <Typography textColor="text.secondary" width={28}>{index + 1}.</Typography>
               <Typography fontWeight={entry.id === myEntryId ? 700 : 600}>{nameOf(entry)}{entry.id === myEntryId && ' (você)'}</Typography>
+              <EntryPositions entry={entry} />
               {entry.id === day.coachEntryId && <Chip label="professor" color="info" />}
               {entry.id === day.partnerEntryId && <Chip label="dupla" color="info" />}
               {entry.kind && entry.kind !== 'Regular' && <Chip label={kindLabel[entry.kind]} color="neutral" />}
@@ -247,7 +255,10 @@ function AssignSides({ day, championship, title, description, actions, onSaved }
             )}>
               {/* No celular o texto quebra antes de empurrar os botões A e B para baixo. */}
               <Box sx={{ minWidth: 0, maxWidth: { xs: 'calc(100vw - 200px)', sm: 'none' } }}>
-                <Typography fontWeight={600}>{nameOf(entry)}</Typography>
+                <Stack direction="row" sx={{ columnGap: 1, rowGap: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <Typography fontWeight={600}>{nameOf(entry)}</Typography>
+                  <EntryPositions entry={entry} />
+                </Stack>
                 <PlayerSummary entry={entry} day={day} championship={championship} />
               </Box>
             </PlayerRow>
@@ -378,6 +389,7 @@ function SideCard({ day, championship, side, entries, children }: Props & { side
           {entries.map((entry) => (
             <PlayerRow key={entry.id} entry={entry} scope={scopeOf(day, championship)}>
               <Typography fontWeight={600}>{nameOf(entry)}</Typography>
+              {entry.positions.length > 0 && <PositionPills positions={entry.positions} />}
               {entry.id === day.coachEntryId && <Chip label="professor" color="info" />}
               {entry.id === day.partnerEntryId && <Chip label="dupla" color="info" />}
               {entry.goals > 0 && <Chip label={countOf(entry.goals, ['gol', 'gols'])} color="success" />}

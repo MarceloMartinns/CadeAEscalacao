@@ -185,6 +185,15 @@ public sealed class Friendly : AggregateRoot
         }
     }
 
+    /// <summary>Tira da lista quem excluiu a conta. Os amistosos que já terminaram ficam como estão.</summary>
+    public void Forget(Guid personId)
+    {
+        if (IsOpen)
+        {
+            _entries.RemoveAll(e => e.PersonId == personId);
+        }
+    }
+
     private void Apply(string? opponentName, FriendlySettings settings)
     {
         Guard.Ensure(Enum.IsDefined(settings.Modality), "Modalidade inválida.");

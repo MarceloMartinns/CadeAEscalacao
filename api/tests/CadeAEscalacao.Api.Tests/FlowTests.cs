@@ -253,7 +253,7 @@ public sealed class FlowTests : IDisposable
     public async Task Photo_BeforeTheProfileIsComplete_IsRefused()
     {
         var client = new ApiClient(_factory.CreateClient());
-        await client.PostAsync("/api/auth/register", new { email = "novo@example.com", password = "senha-de-teste" });
+        await client.PostAsync("/api/auth/register", new { email = "novo@example.com", password = "senha-de-teste", acceptedPrivacy = true });
 
         Assert.Equal(HttpStatusCode.Forbidden, (await client.Http.PutAsync("/api/me/photo", new ByteArrayContent([0xFF, 0xD8, 0xFF]))).StatusCode);
         Assert.Empty(_factory.Images.Files);
@@ -864,7 +864,7 @@ public sealed class FlowTests : IDisposable
         var club = await ana.CreateAsync("/api/clubs", NewClub("Clube da Ana"));
         var guest = await ana.CreateAsync($"/api/clubs/{club}/members", new { name = "Zeca" });
         var zeca = new ApiClient(_factory.CreateClient());
-        await zeca.PostAsync("/api/auth/register", new { email = "zeca@example.com", password = "senha-de-teste" });
+        await zeca.PostAsync("/api/auth/register", new { email = "zeca@example.com", password = "senha-de-teste", acceptedPrivacy = true });
         using (var scope = _factory.Services.CreateScope())
         {
             // Conta ligada à mão ao jogador que já existia, antes de ele preencher o cadastro.

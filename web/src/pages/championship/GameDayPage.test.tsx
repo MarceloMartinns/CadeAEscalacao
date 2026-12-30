@@ -177,6 +177,31 @@ describe('data do jogo', () => {
 })
 
 describe('escalação', () => {
+  it('mostra as posições de cada jogador na lista, na divisão dos times e no time dele', async () => {
+    const user = openGame(gameDay({
+      playing: [
+        ...six.slice(0, 2),
+        gameEntry(caio, { positions: [{ modality: 'Futsal', position: 'Pivo' }, { modality: 'Futsal', position: 'Goalkeeper' }] }),
+        gameEntry(davi, { positions: [] }),
+        gameEntry(enzo, { id: 'e-aluguel', person: null, positions: [] }),
+      ],
+    }))
+    const rowIn = (list: HTMLElement, name: string) => within(list).getByText(name).closest('li')
+    const list = await screen.findByRole('list', { name: /^Vão jogar/ })
+    expect(rowIn(list, 'Caio')).toHaveTextContent('GOLPIV')
+    expect(rowIn(list, 'Davi')).toHaveTextContent('sem posição')
+    // Goleiro de aluguel não tem cadastro para marcar posição.
+    expect(rowIn(list, 'Goleiro de aluguel')).not.toHaveTextContent('sem posição')
+
+    await user.click(button('Iniciar escalação'))
+    const toSplit = screen.getByRole('list', { name: 'Jogadores para dividir' })
+    expect(rowIn(toSplit, 'Caio')).toHaveTextContent('GOLPIV')
+    expect(rowIn(toSplit, 'Davi')).toHaveTextContent('sem posição')
+
+    await pickSide(user, 'Caio', 'A')
+    expect(rowIn(screen.getByRole('list', { name: 'Time A' }), 'Caio')).toHaveTextContent('GOLPIV')
+  })
+
   it('mostra os dados de cada jogador e o que falta fica claro', async () => {
     const user = openGame(gameDay({ playing: [...six.slice(0, 4), gameEntry({ ...enzo, hasAccount: false }), six[5]] }))
     await user.click(await screen.findByRole('button', { name: 'Iniciar escalação' }))

@@ -51,9 +51,10 @@ export function GamesTab({ championship }: ChampionshipTabProps) {
   const partner = available.find(({ person }) => person.id === championship.players.find((p) => p.person.id === coachId)?.partnerId)
 
   const status = (game: GameDaySummary) => <Chip label={gameStatusLabel[game.status]} color={game.status === 'Finished' || game.status === 'Cancelled' ? 'neutral' : 'success'} />
+  // Larguras em porcentagem: a sobra da tela larga se divide entre as colunas, sem grudar o placar no professor.
   const wideColumns: DataTableColumn<GameDaySummary>[] = [
-    { id: 'coach', header: 'Professor', minWidth: 130, value: (game) => game.coachName ?? '', render: (game) => game.coachName ?? '–' },
-    { id: 'status', header: 'Situação', width: 190, searchable: false, value: (game) => gameStatusLabel[game.status], render: status },
+    { id: 'coach', header: 'Professor', width: '21%', minWidth: 130, value: (game) => game.coachName ?? '', render: (game) => game.coachName ?? '–' },
+    { id: 'status', header: 'Situação', width: '14%', minWidth: 130, searchable: false, value: (game) => gameStatusLabel[game.status], render: status },
   ]
   // A diretoria muda a data; só o presidente exclui.
   const manageButtons = (game: GameDaySummary) => (
@@ -85,7 +86,7 @@ export function GamesTab({ championship }: ChampionshipTabProps) {
             pagination={false}
             columns={[
               {
-                id: 'date', header: 'Data', rowHeader: true, minWidth: isNarrow ? 90 : 190, value: (game) => game.date, searchable: false,
+                id: 'date', header: 'Data', rowHeader: true, width: isNarrow ? undefined : '22%', minWidth: isNarrow ? 90 : 190, value: (game) => game.date, searchable: false,
                 render: (game) => (
                   <>
                     <Link href={`/jogos/${game.id}`} fontWeight={600}>{isNarrow ? formatDate(game.date) : formatLongDate(game.date)}</Link>
@@ -93,7 +94,7 @@ export function GamesTab({ championship }: ChampionshipTabProps) {
                   </>
                 ),
               },
-              { id: 'score', header: 'Placar', align: 'center', width: isNarrow ? 64 : 130, searchable: false, sortable: false, render: (game) => <Typography component="span" fontSize={14} fontWeight={700}>{formatResult(game, teams) ?? '–'}</Typography> },
+              { id: 'score', header: 'Placar', align: 'center', width: isNarrow ? 64 : '20%', minWidth: isNarrow ? undefined : 150, searchable: false, sortable: false, render: (game) => <Typography component="span" fontSize={14} fontWeight={700}>{formatResult(game, teams) ?? '–'}</Typography> },
               ...(isNarrow ? [] : wideColumns),
               {
                 id: 'players', header: isNarrow ? 'Votação' : 'Jogadores e votação', align: 'right', width: isNarrow ? 80 : 180, searchable: false, sortable: false,

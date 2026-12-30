@@ -42,6 +42,11 @@ export interface Profile {
 }
 export interface Me { email: string; personId: string | null; photoUrl: string | null; profile: Profile | null }
 
+/** `controller` é quem responde pelo sistema. Nulo: ainda não configurado. */
+export interface PrivacyInfo { version: string; controller: string | null; contact: string | null }
+/** O que muda se a pessoa excluir a conta. Com clubes em `clubsToHandOver`, ela ainda não pode. */
+export interface AccountDeletion { hasPassword: boolean; clubsToHandOver: string[]; clubsLeftAlone: string[]; tournamentsLeftAlone: string[] }
+
 export interface HomeGame {
   id: string
   championshipId: string

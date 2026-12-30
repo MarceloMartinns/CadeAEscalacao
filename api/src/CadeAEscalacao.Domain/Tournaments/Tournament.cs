@@ -29,8 +29,8 @@ public sealed class Tournament : AggregateRoot
     /// <summary>Clube dono do campeonato interno. Nulo no aberto.</summary>
     public Guid? ClubId { get; private init; }
 
-    /// <summary>Quem criou o campeonato aberto: o único que não pode ser tirado da organização e que pode excluir. Nulo no interno.</summary>
-    public Guid? CreatorId { get; private init; }
+    /// <summary>Quem criou o campeonato aberto: o único que não pode ser tirado da organização e que pode excluir. Nulo no interno e quando todos os organizadores excluíram a conta.</summary>
+    public Guid? CreatorId { get; private set; }
 
     public TournamentKind Kind { get; private init; }
 
@@ -262,6 +262,42 @@ public sealed class Tournament : AggregateRoot
         foreach (var player in _players.Where(p => p.PersonId == fromId))
         {
             player.PersonId = toId;
+        }
+    }
+
+    /// <summary>Se ficaria sem ninguém para organizar, antes de terminar, caso a pessoa excluísse a conta.</summary>
+    public bool DependsOn(Guid personId) => Status != TournamentStatus.Finished && _organizers.Count == 1 && IsOrganizer(personId);
+
+    /// <summary>
+    /// Tira quem excluiu a conta da organização e, com as inscrições abertas, também da disputa. Depois do sorteio, os jogos ficam
+    /// como estão. O organizador mais antigo assume o lugar de quem criou; sem nenhum, o campeonato sai da busca.
+    /// </summary>
+    public void Forget(Guid personId)
+    {
+        if (DependsOn(personId))
+        {
+            IsPublic = false;
+        }
+
+        _organizers.RemoveAll(o => o.PersonId == personId);
+        if (CreatorId == personId)
+        {
+            CreatorId = _organizers.OrderBy(o => o.Id).FirstOrDefault()?.PersonId;
+        }
+
+        if (Status == TournamentStatus.Registration)
+        {
+            RemovePlayer(personId);
+            if (FindByPerson(personId) is { } entrant && (Kind == TournamentKind.Individual || entrant.Status != EntrantStatus.Accepted))
+            {
+                RemoveEntrant(entrant.Id);
+            }
+        }
+
+        // A equipe continua, sem responsável: quem organiza cuida dela.
+        if (Kind == TournamentKind.Teams && FindByPerson(personId) is { } team)
+        {
+            team.PersonId = null;
         }
     }
 

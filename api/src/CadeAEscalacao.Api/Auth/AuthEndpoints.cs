@@ -9,7 +9,8 @@ using Microsoft.AspNetCore.Identity;
 
 namespace CadeAEscalacao.Api.Auth;
 
-internal sealed record RegisterRequest(string Email, string Password);
+/// <param name="AcceptedPrivacy">Leu e aceitou a política de privacidade. Sem isso, a conta não é criada.</param>
+internal sealed record RegisterRequest(string Email, string Password, bool AcceptedPrivacy);
 
 internal sealed record LoginRequest(string Email, string Password, bool Remember = false);
 
@@ -23,8 +24,9 @@ internal sealed class RegisterRequestValidator : AbstractValidator<RegisterReque
 {
     public RegisterRequestValidator()
     {
-        RuleFor(r => r.Email).EmailAddress().MaximumLength(256).WithMessage("E-mail inválido.");
+        RuleFor(r => r.Email).EmailAddress().WithMessage("E-mail inválido.").MaximumLength(256).WithMessage("E-mail inválido.");
         RuleFor(r => r.Password).MaximumLength(128).WithMessage("Use no máximo 128 caracteres na senha.");
+        RuleFor(r => r.AcceptedPrivacy).Equal(true).WithMessage("Para criar a conta, aceite a política de privacidade.");
     }
 }
 
@@ -51,10 +53,10 @@ internal static class AuthEndpoints
         auth.MapGet("/google/callback", GoogleCallbackAsync);
     }
 
-    private static async Task<NoContent> RegisterAsync(RegisterRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+    private static async Task<NoContent> RegisterAsync(
+        RegisterRequest request, UserManager<AppUser> users, SignInManager<AppUser> signIn, TimeProvider clock)
     {
-        var email = request.Email.Trim();
-        var user = new AppUser { Id = Guid.CreateVersion7(), UserName = email, Email = email };
+        var user = NewUser(request.Email.Trim(), clock);
         Ensure(await users.CreateAsync(user, request.Password));
         await signIn.SignInAsync(user, isPersistent: true);
         return TypedResults.NoContent();
@@ -101,7 +103,7 @@ internal static class AuthEndpoints
     }
 
     private static async Task<RedirectHttpResult> GoogleCallbackAsync(
-        HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn)
+        HttpContext http, UserManager<AppUser> users, SignInManager<AppUser> signIn, TimeProvider clock)
     {
         var info = await signIn.GetExternalLoginInfoAsync();
         var email = info?.Principal.FindFirstValue(ClaimTypes.Email);
@@ -117,7 +119,9 @@ internal static class AuthEndpoints
             user = await users.FindByEmailAsync(email);
             if (user is null)
             {
-                user = new AppUser { Id = Guid.CreateVersion7(), UserName = email, Email = email, EmailConfirmed = true };
+                // O texto ao lado do botão do Google avisa que continuar é aceitar a política.
+                user = NewUser(email, clock);
+                user.EmailConfirmed = true;
                 Ensure(await users.CreateAsync(user));
             }
             else if (!user.EmailConfirmed)
@@ -135,6 +139,16 @@ internal static class AuthEndpoints
         await http.SignOutAsync(IdentityConstants.ExternalScheme);
         return TypedResults.Redirect("/");
     }
+
+    /// <summary>Conta nova, com o registro de quando e qual versão da política de privacidade a pessoa aceitou.</summary>
+    private static AppUser NewUser(string email, TimeProvider clock) => new()
+    {
+        Id = Guid.CreateVersion7(),
+        UserName = email,
+        Email = email,
+        PrivacyAcceptedAt = clock.GetUtcNow(),
+        PrivacyVersion = PrivacyEndpoints.PolicyVersion,
+    };
 
     private static void Ensure(IdentityResult result)
     {

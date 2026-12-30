@@ -67,6 +67,8 @@ internal sealed class SkillVoteRepository(AppDbContext db) : ISkillVoteRepositor
 {
     public void Add(SkillVote vote) => db.SkillVotes.Add(vote);
 
+    public void Remove(SkillVote vote) => db.SkillVotes.Remove(vote);
+
     public async Task<IReadOnlyList<SkillVote>> ListByClubAsync(Guid clubId, CancellationToken ct) =>
         await db.SkillVotes.Where(v => v.ClubId == clubId).ToListAsync(ct);
 }

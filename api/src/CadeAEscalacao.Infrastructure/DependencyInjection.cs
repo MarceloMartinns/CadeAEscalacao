@@ -1,4 +1,5 @@
 using CadeAEscalacao.Application.Abstractions;
+using CadeAEscalacao.Application.People;
 using CadeAEscalacao.Infrastructure.Notifications;
 using CadeAEscalacao.Infrastructure.Persistence;
 using CadeAEscalacao.Infrastructure.Storage;
@@ -68,6 +69,7 @@ public static class DependencyInjection
     public static IServiceCollection AddRepositories(this IServiceCollection services) => services
         .AddScoped<IUnitOfWork>(sp => sp.GetRequiredService<AppDbContext>())
         .AddScoped<IPersonRepository, PersonRepository>()
+        .AddScoped<IPersonalDataRepository, PersonalDataRepository>()
         .AddScoped<IClubRepository, ClubRepository>()
         .AddScoped<ISkillVoteRepository, SkillVoteRepository>()
         .AddScoped<IGameBallotRepository, GameBallotRepository>()

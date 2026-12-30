@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { Avatar, Card, IconButton, Link, Tabs, Typography, type BreadcrumbItem, type ListItemData } from '@tessera-ts/assets'
+import { Avatar, ButtonBase, Card, IconButton, Link, Tabs, Typography, type BreadcrumbItem, type ListItemData } from '@tessera-ts/assets'
 import { DashboardShell, TemplateIcon, type TemplateIconName } from '@tessera-ts/templates'
 import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
@@ -34,6 +34,7 @@ interface PageProps {
 }
 
 const BRAND = 'Cadê a escalação?'
+const GUIDE = '/como-usar'
 const CLUB_SCREENS = /^\/(clubes\/.|campeonatos\/|jogos\/|torneios\/)/
 const icon = (name: TemplateIconName) => <TemplateIcon name={name} size="small" />
 
@@ -46,7 +47,8 @@ export function Page({ title, clubId, children, ...hero }: PageProps) {
   const isWide = useMediaQuery(useTheme().breakpoints.up('lg'), { noSsr: true })
   const me = useGet<Me>('/api/me').data
   const clubs = useGet<ClubSummary[]>('/api/clubs').data
-  const { brand: { surface }, setColors } = useContext(BrandContext)
+  const { brand: { surface, soft }, setColors } = useContext(BrandContext)
+  const isGuide = pathname === GUIDE
   const userName = me?.profile?.nickname ?? me?.profile?.firstName ?? 'Conta'
 
   useEffect(() => {
@@ -93,12 +95,21 @@ export function Page({ title, clubId, children, ...hero }: PageProps) {
       sideMenuBackgroundColor="#FFFFFF"
       sideMenu={{ items, selectedId: clubId ? `/clubes/${clubId}` : pathname.startsWith('/torneios/') ? '/torneios' : pathname }}
       sideMenuFooter={(
-        <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', p: 1.25, borderRadius: 3, bgcolor: surface.soft, border: `1px solid ${surface.line}` }}>
-          <Avatar name={userName} src={me?.photoUrl ?? undefined} size={36} decorative />
-          <Box sx={{ flex: 1, minWidth: 0, '& a': { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }}>
-            <Link href="/perfil" underline="hover" fontWeight={600} textColor="text.primary">{userName}</Link>
-          </Box>
-          <IconButton icon={<TemplateIcon name="login" size="inherit" />} label="Sair" size="small" onClick={() => void signOut()} />
+        <Stack spacing={1}>
+          <ButtonBase
+            href={GUIDE} fullWidth justifyContent="flex-start" gap={12} padding="10px 12px" borderRadius={8} aria-current={isGuide ? 'page' : undefined}
+            backgroundColor={isGuide ? 'primary.main' : undefined} textColor={isGuide ? '#FFFFFF' : 'text.primary'} hover={{ backgroundColor: isGuide ? 'primary.main' : soft }}
+          >
+            {icon('info')}
+            Como usar
+          </ButtonBase>
+          <Stack direction="row" spacing={1.25} sx={{ alignItems: 'center', p: 1.25, borderRadius: 3, bgcolor: surface.soft, border: `1px solid ${surface.line}` }}>
+            <Avatar name={userName} src={me?.photoUrl ?? undefined} size={36} decorative />
+            <Box sx={{ flex: 1, minWidth: 0, '& a': { display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }}>
+              <Link href="/perfil" underline="hover" fontWeight={600} textColor="text.primary">{userName}</Link>
+            </Box>
+            <IconButton icon={<TemplateIcon name="login" size="inherit" />} label="Sair" size="small" onClick={() => void signOut()} />
+          </Stack>
         </Stack>
       )}
       // Na tela larga o menu está sempre aberto; na estreita, este topo tem o botão dele.

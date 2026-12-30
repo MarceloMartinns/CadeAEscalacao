@@ -14,7 +14,7 @@ public sealed class PollOption
 
     public Guid Id { get; private init; } = Guid.CreateVersion7();
 
-    public string Text { get; private set; }
+    public string Text { get; internal set; }
 
     public int Order { get; private set; }
 }
@@ -48,7 +48,7 @@ public sealed class TopicComment
 
     public Guid AuthorId { get; private set; }
 
-    public string Text { get; private set; }
+    public string Text { get; internal set; }
 
     public DateTimeOffset CreatedAt { get; private set; }
 }
@@ -75,6 +75,9 @@ public sealed class Topic : AggregateRoot
     public const int MaxBodyLength = 4000;
 
     public const int MaxCommentLength = 2000;
+
+    /// <summary>O que aparece no lugar do texto de quem excluiu a conta.</summary>
+    public const string RemovedText = "Mensagem removida";
 
     private readonly List<PollOption> _options = [];
     private readonly List<PollVote> _votes = [];
@@ -178,6 +181,21 @@ public sealed class Topic : AggregateRoot
         else
         {
             _votes.Add(new PollVote(personId, optionId));
+        }
+    }
+
+    /// <summary>Apaga os textos de quem excluiu a conta. As respostas dos outros, os votos e as curtidas continuam.</summary>
+    public void EraseTextsOf(Guid personId)
+    {
+        if (AuthorId == personId)
+        {
+            (Title, Body) = (RemovedText, null);
+            _options.ForEach(o => o.Text = $"Opção {o.Order + 1}");
+        }
+
+        foreach (var comment in _comments.Where(c => c.AuthorId == personId))
+        {
+            comment.Text = RemovedText;
         }
     }
 

@@ -53,7 +53,7 @@ public sealed class LedgerEntry : AggregateRoot
 
     public DateOnly Date { get; private init; }
 
-    public string? Note { get; private init; }
+    public string? Note { get; private set; }
 
     public static LedgerEntry Create(Club club, Guid personId, LedgerKind kind, decimal amount, DateOnly date, string? note)
     {
@@ -67,6 +67,9 @@ public sealed class LedgerEntry : AggregateRoot
     }
 
     public void ReplacePerson(Guid toId) => PersonId = toId;
+
+    /// <summary>Apaga a anotação, que pode citar quem excluiu a conta. O valor fica, para o caixa do clube continuar certo.</summary>
+    public void EraseNote() => Note = null;
 }
 
 /// <summary>O que falta pagar de uma dívida: os jogos em aberto e o que vem de antes deles.</summary>

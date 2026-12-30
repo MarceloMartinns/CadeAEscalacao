@@ -1,10 +1,11 @@
 import Stack from '@mui/material/Stack'
 import { useQueryClient } from '@tanstack/react-query'
-import { Button, Divider, TextField, Typography } from '@tessera-ts/assets'
+import { Button, Checkbox, Divider, Link, TextField, Typography } from '@tessera-ts/assets'
 import { ForgotPasswordForm, LoginForm, ResetPasswordForm } from '@tessera-ts/templates'
 import { useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router'
 import { api, ApiError, useGet } from '../../api/client'
+import { PRIVACY } from '../privacy/PrivacyPage'
 
 const PASSWORD_RULES = [{ label: 'Pelo menos 8 caracteres', test: (password: string) => password.length >= 8 }]
 
@@ -37,6 +38,8 @@ function GoogleButton() {
     <Stack spacing={2} sx={{ pt: 2 }}>
       <Divider>ou</Divider>
       <Button variant="outlined" fullWidth onClick={() => location.assign('/api/auth/google')}>Continuar com o Google</Button>
+      {/* Quem entra pela primeira vez com o Google cria a conta aqui, sem passar pelo cadastro. */}
+      <Typography fontSize={13} textColor="text.secondary">Ao criar a conta com o Google, você aceita a <Link href={PRIVACY} target="_blank">Política de privacidade</Link>.</Typography>
     </Stack>
   )
 }
@@ -70,11 +73,12 @@ export function SignUp() {
   const { submit, error, pending } = useAuthSubmit()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [acceptedPrivacy, setAcceptedPrivacy] = useState(false)
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault()
-        void submit(() => api.post('/api/auth/register', { email, password }), () => navigate('/'))
+        void submit(() => api.post('/api/auth/register', { email, password, acceptedPrivacy }), () => navigate('/'))
       }}
     >
       <Stack spacing={2}>
@@ -85,8 +89,12 @@ export function SignUp() {
           label="Senha" type="password" autoComplete="new-password" required value={password} onChange={setPassword}
           helperText="Pelo menos 8 caracteres."
         />
+        <Stack sx={{ gap: 0.5, alignItems: 'flex-start' }}>
+          <Checkbox label="Li e aceito a política de privacidade" required checked={acceptedPrivacy} onChange={setAcceptedPrivacy} />
+          <Link href={PRIVACY} target="_blank" fontSize={14} aria-label="Ler a política de privacidade, em outra aba">Ler a política de privacidade</Link>
+        </Stack>
         {error && <Typography textColor="error.main" fontSize={14}><span role="alert">{error}</span></Typography>}
-        <Button type="submit" fullWidth disabled={pending || password.length < 8}>{pending ? 'Criando…' : 'Criar conta'}</Button>
+        <Button type="submit" fullWidth disabled={pending || password.length < 8 || !acceptedPrivacy}>{pending ? 'Criando…' : 'Criar conta'}</Button>
       </Stack>
       <GoogleButton />
       <Stack sx={{ pt: 2 }}>

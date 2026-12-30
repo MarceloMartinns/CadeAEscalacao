@@ -19,7 +19,14 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 namespace CadeAEscalacao.Infrastructure.Persistence;
 
 /// <summary>Conta de login. Os dados da pessoa ficam em <see cref="Person"/>.</summary>
-public sealed class AppUser : IdentityUser<Guid>;
+public sealed class AppUser : IdentityUser<Guid>
+{
+    /// <summary>Quando aceitou a política de privacidade. Nulo nas contas de antes de ela existir.</summary>
+    public DateTimeOffset? PrivacyAcceptedAt { get; set; }
+
+    /// <summary>Versão da política que estava no ar quando a pessoa aceitou.</summary>
+    public string? PrivacyVersion { get; set; }
+}
 
 public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     : IdentityUserContext<AppUser, Guid>(options), IUnitOfWork

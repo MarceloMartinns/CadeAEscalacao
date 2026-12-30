@@ -68,3 +68,6 @@ export async function disablePush() {
   await api.post('/api/notifications/devices/remove', { endpoint: subscription.endpoint })
   await subscription.unsubscribe()
 }
+
+/** Desliga só no navegador, para quem excluiu a conta: a API já apagou os aparelhos dela. */
+export const forgetPush = async () => void await (await currentSubscription())?.unsubscribe()

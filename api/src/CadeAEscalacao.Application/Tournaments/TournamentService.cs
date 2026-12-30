@@ -316,7 +316,9 @@ public sealed class TournamentService(
     public async Task UpdateTeamAsync(Guid id, Guid entrantId, TeamSheetRequest request, CancellationToken ct)
     {
         var tournament = await ForEntrantAsync(id, entrantId, ct);
-        await EnsureCanPlayAsync(tournament, request.PersonIds, ct);
+        // Só confere quem está entrando: quem excluiu a conta continua na equipe, mas já não é membro nem tem conta.
+        var current = tournament.PlayersOf(entrantId).Select(p => p.PersonId).ToHashSet();
+        await EnsureCanPlayAsync(tournament, [.. request.PersonIds.Where(id => !current.Contains(id))], ct);
         tournament.UpdateTeam(entrantId, request.ToDomain());
         await unitOfWork.SaveAsync(ct);
     }

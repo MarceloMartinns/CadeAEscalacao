@@ -22,6 +22,8 @@ public static class DependencyInjection
         .AddValidatorsFromAssemblyContaining<ProfileRequestValidator>()
         .AddScoped<ClubAccess>()
         .AddScoped<ProfileService>()
+        .AddScoped<AccountDeletionService>()
+        .AddScoped<DataExportService>()
         .AddScoped<ClubService>()
         .AddScoped<SkillService>()
         .AddScoped<FriendlyService>()
