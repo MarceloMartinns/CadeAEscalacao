@@ -381,7 +381,7 @@ public sealed class GameDayTests
     }
 
     [Fact]
-    public void RegisterResult_WithGoals_FitsTheScoreAndIsReplacedByTheCorrection()
+    public void RegisterResult_WithStats_FitsTheScoreAndIsReplacedByTheCorrection()
     {
         var (club, championship, regulars) = ThreeASide();
         var day = Open(club, championship, Date, new HashSet<Guid> { regulars[5] });
@@ -392,21 +392,33 @@ public sealed class GameDayTests
         var (a, b) = (day.Entries.First(e => e.Side == Side.A), day.Entries.First(e => e.Side == Side.B));
         var keeper = day.Entries.Single(e => e.PersonId is null);
         var away = day.Entries.Single(e => e.IsOut);
-        void Score(Modality modality, params PlayerGoals[] goals) => day.RegisterResult(modality, 4, 1, goals);
+        void Score(Modality modality, params PlayerStats[] stats) => day.RegisterResult(modality, 4, 1, stats);
 
-        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerGoals(b.Id, 2)));
-        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerGoals(a.Id, -1)));
-        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerGoals(a.Id, 1), new PlayerGoals(a.Id, 1)));
-        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerGoals(away.Id, 1)));
-        Assert.Throws<DomainException>(() => Score(Modality.Basketball, new PlayerGoals(a.Id, 1)));
+        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerStats(b.Id, 2)));
+        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerStats(a.Id, -1)));
+        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerStats(a.Id, 1), new PlayerStats(a.Id, 1)));
+        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerStats(away.Id, 1)));
+        Assert.Throws<DomainException>(() => Score(Modality.Basketball, new PlayerStats(a.Id, 1)));
+        // Assistência: não passa do placar e ninguém dá para o próprio gol.
+        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerStats(b.Id, Assists: 2)));
+        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerStats(a.Id, 3, Assists: 2)));
+        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerStats(a.Id, YellowCards: 3)));
+        Assert.Throws<DomainException>(() => Score(Modality.Futsal, new PlayerStats(a.Id, RedCards: 2)));
+        Assert.Throws<DomainException>(() => Score(Modality.Volleyball, new PlayerStats(a.Id, YellowCards: 1)));
         Assert.Equal(GameDayStatus.LineupReady, day.Status);
 
+        // Cartão não depende do placar, e a correção troca tudo.
+        Score(Modality.Futsal, new PlayerStats(a.Id, 3, 1), new PlayerStats(b.Id, YellowCards: 2, RedCards: 1));
+        Assert.Equal((3, 1, 0, 0), (a.Goals, a.Assists, a.YellowCards, a.RedCards));
+        Assert.Equal((0, 0, 2, 1), (b.Goals, b.Assists, b.YellowCards, b.RedCards));
+
         // Sobra um gol sem autor no time A: é permitido.
-        Score(Modality.Futsal, new PlayerGoals(a.Id, 3), new PlayerGoals(b.Id, 1));
+        Score(Modality.Futsal, new PlayerStats(a.Id, 3), new PlayerStats(b.Id, 1));
         Assert.Equal((3, 1), (a.Goals, b.Goals));
+        Assert.Equal((0, 0, 0), (a.Assists, b.YellowCards, b.RedCards));
 
         // Goleiro de aluguel também marca.
-        Score(Modality.Futsal, new PlayerGoals(keeper.Id, 1));
+        Score(Modality.Futsal, new PlayerStats(keeper.Id, 1));
         Assert.Equal(1, day.Entries.Sum(e => e.Goals));
         Assert.Equal(1, keeper.Goals);
     }

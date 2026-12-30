@@ -14,9 +14,10 @@ public sealed record GameDaySummary(
 
 /// <param name="Person">Nulo para goleiro de aluguel ou nome não identificado na planilha.</param>
 /// <param name="RecentGames">Jogos recentes, usados na ordem dos suplentes.</param>
-/// <param name="Goals">Gols informados junto com o placar. Zero também quando ninguém informou.</param>
+/// <param name="Goals">Informados junto com o placar, como as assistências e os cartões. Zero também quando ninguém informou.</param>
 public sealed record GameEntryDto(
-    Guid Id, PersonDto? Person, PlayerKind? Kind, Side? Side, int RecentGames, IReadOnlyList<SportPosition> Positions, int? Rating, int Goals);
+    Guid Id, PersonDto? Person, PlayerKind? Kind, Side? Side, int RecentGames, IReadOnlyList<SportPosition> Positions, int? Rating,
+    int Goals, int Assists, int YellowCards, int RedCards);
 
 /// <param name="CanManageList">Colocar e tirar qualquer nome e reabrir a lista: o professor do jogo e a diretoria.</param>
 public sealed record GameDayPermissions(
@@ -77,7 +78,8 @@ public sealed class GameDayService(
             var player = person is null ? null : club.FindMember(person.Id);
             return new GameEntryDto(
                 entry.Id, person is null ? null : PersonDto.From(person, images), entry.Kind, entry.Side,
-                recent.GetValueOrDefault(entry.PersonId ?? Guid.Empty), person is null ? [] : player?.PositionsOf(person, [championship.Modality]) ?? [], isBoard ? player?.Rating : null, entry.Goals);
+                recent.GetValueOrDefault(entry.PersonId ?? Guid.Empty), person is null ? [] : player?.PositionsOf(person, [championship.Modality]) ?? [], isBoard ? player?.Rating : null,
+                entry.Goals, entry.Assists, entry.YellowCards, entry.RedCards);
         }
 
         return new GameDayDetails(
@@ -106,13 +108,13 @@ public sealed class GameDayService(
         await EnsureFreeDateAsync(championshipId, date, null, ct);
         var day = GameDay.Open(club, championship, date, absentIds.ToHashSet(), coachId);
         gameDays.Add(day);
-        await unitOfWork.SaveAsync(ct);
         notifications.Enqueue(new Notification(
             [.. club.Members.Select(m => m.PersonId).Where(id => id != me)],
             NotificationKind.GameListOpened,
             $"Lista aberta: {championship.Name}",
             $"Jogo de {Notification.DateText(date)}. Ponha seu nome na lista.",
             $"/jogos/{day.Id}"));
+        await unitOfWork.SaveAsync(ct);
         return day.Id;
     }
 
@@ -216,14 +218,13 @@ public sealed class GameDayService(
     }, ct);
 
     /// <summary>Lança o placar. Na primeira vez, avisa quem jogou que a votação abriu; correções do placar não avisam de novo.</summary>
-    public async Task RegisterResultAsync(Guid id, int scoreA, int scoreB, IReadOnlyList<PlayerGoals>? goals, CancellationToken ct)
+    public async Task RegisterResultAsync(Guid id, int scoreA, int scoreB, IReadOnlyList<PlayerStats>? stats, CancellationToken ct)
     {
         var context = await LoadAsync(id, ct);
         EnsureBoard(context);
         var (day, championship) = (context.Day, context.Championship);
         var opensVoting = day.Status != GameDayStatus.Finished;
-        day.RegisterResult(championship.Modality, scoreA, scoreB, goals);
-        await unitOfWork.SaveAsync(ct);
+        day.RegisterResult(championship.Modality, scoreA, scoreB, stats);
         if (opensVoting)
         {
             notifications.Enqueue(new Notification(
@@ -233,6 +234,8 @@ public sealed class GameDayService(
                 $"Jogo de {Notification.DateText(day.Date)}: {scoreA} x {scoreB}. Vote nos craques e perebas.",
                 $"/jogos/{day.Id}"));
         }
+
+        await unitOfWork.SaveAsync(ct);
     }
 
     public Task CancelAsync(Guid id, CancellationToken ct) => AsBoardAsync(id, c => c.Day.Cancel(), ct);

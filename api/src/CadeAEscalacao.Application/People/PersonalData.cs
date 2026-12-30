@@ -5,6 +5,7 @@ using CadeAEscalacao.Domain.Finance;
 using CadeAEscalacao.Domain.Forum;
 using CadeAEscalacao.Domain.Friendlies;
 using CadeAEscalacao.Domain.GameDays;
+using CadeAEscalacao.Domain.Moderation;
 using CadeAEscalacao.Domain.Notifications;
 using CadeAEscalacao.Domain.Records;
 using CadeAEscalacao.Domain.Tournaments;
@@ -22,6 +23,7 @@ public sealed record AccountInfo(string Email, bool HasPassword, bool UsesGoogle
 /// <param name="Championships">Os dos clubes acima e os dos jogos em que ela aparece.</param>
 /// <param name="Ballots">Votos que ela deu nos jogos.</param>
 /// <param name="Topics">Os que ela criou, comentou, curtiu ou em que votou.</param>
+/// <param name="ImageReportsMade">Denúncias que ela fez. As recebidas somem junto com a foto.</param>
 public sealed record PersonalData(
     IReadOnlyList<Club> Clubs,
     IReadOnlyList<Championship> Championships,
@@ -36,7 +38,8 @@ public sealed record PersonalData(
     IReadOnlyList<SkillVote> SkillVotesReceived,
     IReadOnlyList<Wager> Wagers,
     IReadOnlyList<ClubRecord> Records,
-    IReadOnlyList<PushDevice> Devices);
+    IReadOnlyList<PushDevice> Devices,
+    IReadOnlyList<ImageReport> ImageReportsMade);
 
 public interface IPersonalDataRepository
 {

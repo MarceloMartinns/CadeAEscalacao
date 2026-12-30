@@ -57,6 +57,8 @@ self.addEventListener('push', (event) => {
     icon: '/icons/icon-192.png',
     badge: '/icons/icon-192.png',
     lang: 'pt-BR',
+    // O mesmo aviso, se chegar duas vezes, fica no lugar do primeiro.
+    tag: data.tag || '',
     data: { url: data.url || '/' },
   }))
 })

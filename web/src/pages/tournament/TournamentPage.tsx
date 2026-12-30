@@ -11,8 +11,10 @@ import { Page, PageTabs } from '../../components/Page'
 import { HeroChip } from '../../components/PageHero'
 import { PeriodFields, toPeriod, type PeriodDraft } from '../../components/PeriodFields'
 import { Columns, Section, Toolbar } from '../../components/Section'
+import { StatsTable } from '../../components/StatsTable'
 import { formatDate, formatSigned, parseDate } from '../../lib/format'
 import { competitorLabel, countOf, formatLabel, groupName, sportName, tournamentKindLabel, tournamentStatusLabel } from '../../lib/labels'
+import { hasPlayerStats, sumStats } from '../../lib/stats'
 import { EntrantMark } from './EntrantMark'
 import { Fixtures } from './Fixtures'
 import { MyEntry, Participants } from './Participants'
@@ -64,6 +66,9 @@ function Content({ tournament }: Props) {
   const games = { value: 'jogos', label: 'Jogos', content: <Fixtures tournament={tournament} /> }
   const standings = { value: 'classificacao', label: 'Classificação', content: <Standings tournament={tournament} /> }
 
+  const statistics = { value: 'estatisticas', label: 'Estatísticas', content: <Statistics tournament={tournament} /> }
+  const hasStats = hasPlayerStats(settings.modality) && tournament.entrants.some((e) => e.players.length > 0)
+
   return (
     <>
       {isOrganizer && <Toolbar>
@@ -80,7 +85,7 @@ function Content({ tournament }: Props) {
       {champion && <Box sx={{ mb: 2.5 }}><Alert severity="success" title="Campeão">{champion.name}</Alert></Box>}
       {status === 'Registration' && !club && <MyEntry tournament={tournament} />}
       {status === 'Registration' ? participants.content : (
-        <PageTabs label="Seções do campeonato" tabs={[games, ...(tournament.standings.length > 0 ? [standings] : []), participants]} />
+        <PageTabs label="Seções do campeonato" tabs={[games, ...(tournament.standings.length > 0 ? [standings] : []), ...(hasStats ? [statistics] : []), participants]} />
       )}
       {dialog === 'edit' && <TournamentForm title="Editar campeonato" submitLabel="Salvar" initial={settings} isInternal={club !== null} pending={pending} onClose={close} onSubmit={(body) => void run(() => api.put(url, body), 'Campeonato salvo.').then((ok) => ok && close())} />}
       {dialog === 'dates' && <DatesForm tournament={tournament} onClose={close} />}
@@ -113,6 +118,20 @@ function DatesForm({ tournament, onClose }: Props & { onClose: () => void }) {
     <FormDrawer title="Editar datas" submitLabel="Salvar" pending={pending} disabled={!period} onClose={onClose} onSubmit={() => void run(() => api.put(`/api/tournaments/${tournament.id}/period`, period), 'Datas salvas.').then((ok) => ok && onClose())}>
       <PeriodFields value={dates} onChange={setDates} />
     </FormDrawer>
+  )
+}
+
+/** Artilheiros, assistências e cartões, somados dos jogos. */
+function Statistics({ tournament }: Props) {
+  const totals = sumStats(tournament.fixtures.flatMap((f) => f.stats))
+  const lines = tournament.entrants
+    .flatMap((team) => team.players.map((player) => ({ id: player.id, name: player.name, team: team.name, counts: totals.get(player.id) })))
+    .flatMap(({ counts, ...player }) => (counts ? [{ ...player, ...counts }] : []))
+    .sort((a, b) => b.goals - a.goals || b.assists - a.assists || a.name.localeCompare(b.name))
+  return (
+    <Section title="Gols, assistências e cartões" icon="star" description="Primeiro os artilheiros. Clique no título de uma coluna para ordenar por ela.">
+      <StatsTable lines={lines} />
+    </Section>
   )
 }
 

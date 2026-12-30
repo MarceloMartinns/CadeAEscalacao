@@ -1,6 +1,6 @@
 import type { SelectOption } from '@tessera-ts/assets'
 import type {
-  ClubRole, DayOfWeek, FriendlyStatus, GameDayStatus, Laterality, Modality, NotificationKind, PlayerKind,
+  ClubRole, DayOfWeek, FriendlyStatus, GameDayStatus, ImageReportReason, Laterality, Modality, NotificationKind, PlayerKind,
   SubstituteOrder, TournamentFormat, TournamentKind, TournamentRole, TournamentStatus,
 } from '../api/types'
 
@@ -17,6 +17,9 @@ export const notificationLabel: Record<NotificationKind, { title: string; descri
   GameListOpened: { title: 'Lista do jogo aberta', description: 'Quando a diretoria abre um jogo de um campeonato do seu clube.' },
   ClubMembership: { title: 'Convites de clube', description: 'Quando um clube convida você. Para a diretoria, também quando alguém pede para entrar.' },
   VotingOpened: { title: 'Votação aberta', description: 'Quando sai o placar de um jogo em que você jogou, para votar nos craques e perebas.' },
+}
+export const reportReasonLabel: Record<ImageReportReason, string> = {
+  Nudity: 'Nudez ou conteúdo sexual', Violence: 'Violência', Offensive: 'Ofensa ou preconceito', Impersonation: 'Usa a foto de outra pessoa', Other: 'Outro motivo',
 }
 export const roleLabel: Record<ClubRole, string> = { President: 'Presidente', VicePresident: 'Vice-presidente', Member: 'Membro' }
 export const kindLabel: Record<PlayerKind, string> = {

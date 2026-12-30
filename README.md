@@ -45,6 +45,7 @@ Segredos ficam nos User Secrets da API, nunca no repositório. Rode dentro de `a
 | `Google:ClientId` e `Google:ClientSecret` | Login com o Google. Sem elas, o botão não aparece |
 | `Privacy:Controller` | Nome de quem responde pelo sistema, mostrado na política de privacidade. Preencha antes de publicar |
 | `Privacy:Contact` | Contato opcional na política de privacidade |
+| `Admin:Email` | E-mail da conta que administra o sistema: analisa todas as fotos e escudos denunciados. Crie essa conta antes de divulgar o site, porque o e-mail do cadastro não é confirmado |
 | `SiteUrl` | Endereço do site nos e-mails. Padrão: `http://localhost:5173` |
 
 ```powershell

@@ -65,7 +65,7 @@ export const gameSummary = (change: Partial<GameDaySummary> = {}): GameDaySummar
 })
 
 export const gameEntry = (who: Person, change: Partial<GameEntry> = {}): GameEntry => ({
-  id: `e-${who.name.toLowerCase()}`, person: who, kind: 'Regular', side: null, recentGames: 0, positions: [{ modality: 'Futsal', position: 'RightAla' }], rating: null, goals: 0, ...change,
+  id: `e-${who.name.toLowerCase()}`, person: who, kind: 'Regular', side: null, recentGames: 0, positions: [{ modality: 'Futsal', position: 'RightAla' }], rating: null, goals: 0, assists: 0, yellowCards: 0, redCards: 0, ...change,
 })
 
 /** Lista aberta com Ana de professora, Bia de dupla e mais três; quem vê é a diretoria. */

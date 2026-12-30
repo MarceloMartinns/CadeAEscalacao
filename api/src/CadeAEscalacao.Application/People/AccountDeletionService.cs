@@ -1,5 +1,6 @@
 using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Common;
+using CadeAEscalacao.Application.Moderation;
 using CadeAEscalacao.Domain.Common;
 
 namespace CadeAEscalacao.Application.People;
@@ -19,6 +20,7 @@ public sealed class AccountDeletionService(
     IPersonalDataRepository personalData,
     IPushDeviceRepository devices,
     ISkillVoteRepository votes,
+    IImageReportRepository imageReports,
     IImageStorage images,
     IUnitOfWork unitOfWork)
 {
@@ -53,6 +55,7 @@ public sealed class AccountDeletionService(
 
             Forget(data, person.Id);
             photo = person.Erase();
+            await imageReports.RemoveOfImageAsync(photo, ct);
         }
 
         await personalData.RemoveAccountAsync(user.UserId, ct);
@@ -103,6 +106,11 @@ public sealed class AccountDeletionService(
         foreach (var vote in data.SkillVotesReceived)
         {
             votes.Remove(vote);
+        }
+
+        foreach (var report in data.ImageReportsMade)
+        {
+            report.ForgetReporter();
         }
 
         foreach (var device in data.Devices)

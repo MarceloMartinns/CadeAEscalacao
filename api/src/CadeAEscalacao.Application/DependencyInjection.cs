@@ -1,3 +1,4 @@
+using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Bets;
 using CadeAEscalacao.Application.Championships;
 using CadeAEscalacao.Application.Clubs;
@@ -6,6 +7,7 @@ using CadeAEscalacao.Application.Finance;
 using CadeAEscalacao.Application.Forum;
 using CadeAEscalacao.Application.GameDays;
 using CadeAEscalacao.Application.Home;
+using CadeAEscalacao.Application.Moderation;
 using CadeAEscalacao.Application.Notifications;
 using CadeAEscalacao.Application.People;
 using CadeAEscalacao.Application.Records;
@@ -38,5 +40,7 @@ public static class DependencyInjection
         .AddScoped<TournamentService>()
         .AddScoped<HomeService>()
         .AddScoped<NotificationService>()
-        .AddScoped<NotificationDelivery>();
+        .AddScoped<INotificationQueue, NotificationQueue>()
+        .AddScoped<NotificationDelivery>()
+        .AddScoped<ImageReportService>();
 }

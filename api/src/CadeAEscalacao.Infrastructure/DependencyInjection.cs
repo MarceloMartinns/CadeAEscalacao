@@ -1,4 +1,5 @@
 using CadeAEscalacao.Application.Abstractions;
+using CadeAEscalacao.Application.Moderation;
 using CadeAEscalacao.Application.People;
 using CadeAEscalacao.Infrastructure.Notifications;
 using CadeAEscalacao.Infrastructure.Persistence;
@@ -60,6 +61,7 @@ public static class DependencyInjection
 
     /// <summary>Avisos no celular. Sem as chaves, a API funciona e só não há avisos.</summary>
     public static IServiceCollection AddPush(this IServiceCollection services, PushOptions options) => services
+        .AddSingleton<NotificationSignal>()
         .AddSingleton<IPushSender>(sp => new WebPushSender(
             new HttpClient(new SocketsHttpHandler { PooledConnectionLifetime = TimeSpan.FromMinutes(5) }) { Timeout = TimeSpan.FromSeconds(20) },
             options,
@@ -78,6 +80,8 @@ public static class DependencyInjection
         .AddScoped<ITournamentRepository, TournamentRepository>()
         .AddScoped<IFriendlyRepository, FriendlyRepository>()
         .AddScoped<IPushDeviceRepository, PushDeviceRepository>()
+        .AddScoped<IQueuedNotificationRepository, QueuedNotificationRepository>()
+        .AddScoped<IImageReportRepository, ImageReportRepository>()
         .AddScoped<ITopicRepository, TopicRepository>()
         .AddScoped<IClubRecordRepository, ClubRecordRepository>()
         .AddScoped<IWagerRepository, WagerRepository>()

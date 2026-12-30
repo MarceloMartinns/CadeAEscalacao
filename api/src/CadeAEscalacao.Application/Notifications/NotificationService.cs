@@ -78,35 +78,68 @@ public sealed class NotificationService(
     }
 }
 
-/// <summary>Entrega os avisos da fila. Roda fora da requisição, para quem agiu não esperar pelo envio.</summary>
-public sealed class NotificationDelivery(IPersonRepository people, IPushDeviceRepository devices, IPushSender sender, IUnitOfWork unitOfWork)
+/// <summary>Um aviso no banco para cada pessoa. Sem as chaves de envio, não guarda nada.</summary>
+public sealed class NotificationQueue(IQueuedNotificationRepository queue, IPushSender sender, TimeProvider clock) : INotificationQueue
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-
-    public async Task DeliverAsync(Notification notification, CancellationToken ct)
+    public void Enqueue(Notification notification)
     {
-        if (sender.PublicKey is null || notification.PersonIds.Count == 0)
+        if (sender.PublicKey is null)
         {
             return;
         }
 
-        var wanted = (await people.ListAsync(notification.PersonIds, ct))
-            .Where(p => p.Wants(notification.Kind)).Select(p => p.Id).ToList();
-        var payload = JsonSerializer.Serialize(new { notification.Title, notification.Body, notification.Url }, Json);
-        var removed = false;
-        foreach (var device in await devices.ListByPeopleAsync(wanted, ct))
+        foreach (var personId in notification.PersonIds.Distinct())
         {
-            // O aparelho desinstalou o app ou tirou a permissão: o endereço não serve mais.
-            if (await sender.SendAsync(device, payload, ct) == PushResult.Gone)
-            {
-                devices.Remove(device);
-                removed = true;
-            }
+            queue.Add(QueuedNotification.Create(
+                personId, notification.Kind, notification.Title, notification.Body, notification.Url, clock.GetUtcNow().UtcDateTime));
+        }
+    }
+}
+
+/// <summary>Entrega os avisos da fila. Roda fora da requisição, para quem agiu não esperar pelo envio.</summary>
+public sealed class NotificationDelivery(
+    IQueuedNotificationRepository queue, IPersonRepository people, IPushDeviceRepository devices, IPushSender sender, IUnitOfWork unitOfWork)
+{
+    /// <summary>Tempo de sobra para mandar a todos os aparelhos de uma pessoa.</summary>
+    private static readonly TimeSpan Reservation = TimeSpan.FromMinutes(5);
+
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+
+    /// <summary>Manda o próximo aviso vencido. O aparelho que falhar ganha uma tentativa só dele, mais tarde.</summary>
+    /// <returns><c>false</c> quando não há mais nada para mandar agora.</returns>
+    public async Task<bool> DeliverNextAsync(DateTime now, CancellationToken ct)
+    {
+        if (await queue.ClaimNextAsync(now, now + Reservation, ct) is not { } notification)
+        {
+            return false;
         }
 
-        if (removed)
+        if (!notification.IsStale(now) && (await people.GetAsync(notification.PersonId, ct)).Wants(notification.Kind))
         {
-            await unitOfWork.SaveAsync(ct);
+            await SendAsync(notification, now, ct);
+        }
+
+        queue.Remove(notification);
+        await unitOfWork.SaveAsync(ct);
+        return true;
+    }
+
+    private async Task SendAsync(QueuedNotification notification, DateTime now, CancellationToken ct)
+    {
+        // Se o mesmo aviso sair duas vezes, a etiqueta faz o segundo ficar no lugar do primeiro.
+        var payload = JsonSerializer.Serialize(new { notification.Title, notification.Body, notification.Url, Tag = notification.Id }, Json);
+        foreach (var device in (await devices.ListByPeopleAsync([notification.PersonId], ct)).Where(d => notification.DeviceId is null || d.Id == notification.DeviceId))
+        {
+            switch (await sender.SendAsync(device, payload, ct))
+            {
+                case PushResult.Gone:
+                    // O aparelho desinstalou o app ou tirou a permissão: o endereço não serve mais.
+                    devices.Remove(device);
+                    break;
+                case PushResult.Failed when notification.RetryFor(device.Id, now) is { } retry:
+                    queue.Add(retry);
+                    break;
+            }
         }
     }
 }

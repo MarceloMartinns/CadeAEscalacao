@@ -106,7 +106,9 @@ public sealed class PersonalDataTests : IDisposable
 
         Assert.Equal(HttpStatusCode.NoContent, (await DeleteAsync(s.Bia, Password)).StatusCode);
 
-        Assert.Empty(_factory.Images.Files);
+        // Só sobra a foto da Ana, com a denúncia que a Bia fez, já sem o nome dela.
+        Assert.Contains(s.AnaId.ToString(), await ReportOwnersAsync());
+        Assert.Single(_factory.Images.Files);
         var after = await RankingAsync(s);
         Assert.Equal(before.Select(l => (l.Points, l.Games)), after.Select(l => (l.Points, l.Games)));
         Assert.Equal("Jogador removido", after.Single(l => l.Id == s.BiaId).Name);
@@ -152,6 +154,8 @@ public sealed class PersonalDataTests : IDisposable
         Assert.Equal("Pix da Bia", file.GetProperty("pagamentos").GetProperty("lancamentos")[0].GetProperty("anotacao").GetString());
         Assert.Equal(4, file.GetProperty("habilidades").GetProperty("minhasMedias")[0].GetProperty("media").GetDecimal());
         Assert.Equal("Ana", file.GetProperty("habilidades").GetProperty("notasQueDei")[0].GetProperty("jogador").GetString());
+        Assert.Equal("Violência", Assert.Single(file.GetProperty("denunciasDeFotosQueFiz").EnumerateArray()).GetProperty("motivo").GetString());
+        Assert.Equal(0, file.GetProperty("jogos")[0].GetProperty("assistencias").GetInt32());
         Assert.Contains("Clube de teste", text);
         // Nem os textos nem o e-mail dos outros, nem o hash da senha.
         Assert.DoesNotContain("Eu vou", text);
@@ -178,12 +182,26 @@ public sealed class PersonalDataTests : IDisposable
         Assert.Equal(
         [
             "championship_coach_turns", "championship_pairs", "charge_overrides", "club_former_members", "club_invitations", "club_join_requests",
-            "club_members", "club_record_marks", "expense_shares", "friendly_entries", "game_entries", "ledger_entries", "push_devices", "skill_votes",
+            "club_members", "club_record_marks", "expense_shares", "friendly_entries", "game_entries", "image_reports", "ledger_entries", "push_devices",
+            // Os avisos na fila somem sozinhos em até um dia, e sem aparelhos não saem.
+            "queued_notifications", "skill_votes",
             "topic_comments", "topic_likes", "topic_votes", "topics", "tournament_entrants", "tournament_organizers", "tournament_players", "tournaments",
             "wagers",
         ], tables);
         return Task.CompletedTask;
     });
+
+    private async Task<string> ReportOwnersAsync()
+    {
+        var owner = "";
+        await InDatabaseAsync(async db =>
+        {
+            var report = await db.ImageReports.SingleAsync();
+            Assert.Null(report.ReporterId);
+            owner = $"{report.PersonId}";
+        });
+        return owner;
+    }
 
     private static Task<HttpResponseMessage> DeleteAsync(ApiClient client, string? password) =>
         client.Http.PostAsJsonAsync("/api/me/deletion", new { password });
@@ -233,6 +251,9 @@ public sealed class PersonalDataTests : IDisposable
     private static async Task UseEverythingAsync(Setup s)
     {
         await s.Bia.Http.PutAsync("/api/me/photo", new ByteArrayContent([0xFF, 0xD8, 0xFF]));
+        await s.Ana.Http.PutAsync("/api/me/photo", new ByteArrayContent([0xFF, 0xD8, 0xFF]));
+        await s.Bia.PostAsync("/api/image-reports", new { personId = s.AnaId, clubId = (Guid?)null, reason = "Violence" });
+        await s.Ana.PostAsync("/api/image-reports", new { personId = s.BiaId, clubId = (Guid?)null, reason = "Other" });
         await s.Bia.PutAsync("/api/notifications/devices", new { endpoint = "https://push.example.com/bia", keys = new { p256dh = "chave", auth = "segredo" } });
 
         var url = $"/api/game-days/{await s.Ana.CreateAsync($"/api/championships/{s.ChampionshipId}/game-days", new { date = "2026-12-13", coachPersonId = s.AnaId, absentPersonIds = Array.Empty<Guid>() })}";

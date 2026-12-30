@@ -110,6 +110,7 @@ const player: GuideTopic[] = [
     steps: [
       '**Classificação**: a posição de cada um.',
       '**Histórico**: os pontos de cada jogador, jogo a jogo.',
+      '**Estatísticas**: os artilheiros, as assistências e os cartões. Só aparece no futebol e no futsal.',
       '**Craques e perebas**: os mais votados da temporada.',
       '**Duplas e rodízio**: quem é dupla de quem e a fila de quem escala.',
     ],
@@ -178,6 +179,16 @@ const board: GuideTopic[] = [
     ],
   },
   {
+    id: 'fotos-denunciadas', title: 'Analisar uma foto denunciada', icon: 'warning',
+    intro: 'Quando alguém denuncia a foto de um membro, a diretoria decide se ela continua.',
+    steps: [
+      'No **Início**, no aviso “Fotos denunciadas”, clique em **Analisar**.',
+      'Veja a foto e os motivos.',
+      'Clique em **Remover** para apagar a foto ou em **Manter** se não há problema.',
+    ],
+    tip: 'Ninguém vê quem denunciou. As fotos da própria diretoria e os escudos dos clubes são analisados pelo administrador do sistema.',
+  },
+  {
     id: 'criar-campeonato', title: 'Criar um campeonato do clube', icon: 'trophy',
     intro: 'Há dois tipos. No **individual**, os times mudam a cada jogo e os pontos são de cada jogador. No **por equipes**, as equipes são fixas.',
     steps: [
@@ -197,7 +208,7 @@ const board: GuideTopic[] = [
       'Clique em **Enviar no WhatsApp** para avisar o grupo.',
       'Se precisar, use **Colocar jogadores** ou **Goleiro de aluguel**.',
       'O professor monta os times e a dupla escolhe o dela. A diretoria também pode fazer isso por eles.',
-      'Depois da partida, clique em **Lançar placar**. No futebol e no futsal, dá para marcar quem fez os gols.',
+      'Depois da partida, clique em **Lançar placar**. No futebol e no futsal, dá para marcar os gols, as assistências e os cartões de cada um.',
     ],
     tip: 'Errou? Use **Corrigir placar**: a classificação é refeita sozinha. Se alguém faltar depois da escalação pronta, use **Trocar jogador**.',
   },
@@ -245,7 +256,7 @@ const tournament: GuideTopic[] = [
       'Escolha quem disputa (equipes, um contra um ou clubes) e o formato: pontos corridos, mata-mata ou grupos e mata-mata.',
       'Convide os participantes e responda aos pedidos.',
       'Com todos inscritos, clique em **Sortear e começar**. O sistema monta os jogos.',
-      'Na aba **Jogos**, use **Marcar data** e **Lançar placar**.',
+      'Na aba **Jogos**, use **Marcar data** e **Lançar placar**. No futebol e no futsal por equipes, a aba **Estatísticas** soma os gols, as assistências e os cartões.',
     ],
     tip: 'Depois do sorteio as inscrições fecham, e não dá para desfazer.',
     link: { href: '/torneios', label: 'Abrir Campeonatos' },
@@ -268,6 +279,7 @@ const questions: GuideTopic[] = [
   { id: 'fora-da-lista', title: 'A lista já fechou. Ainda posso entrar ou sair?', icon: 'info', intro: 'Sozinho, só dá para entrar com a lista aberta. Depois disso, fale com o professor do jogo ou com a diretoria.' },
   { id: 'posicao', title: 'Por que aparece “sem posição” no meu nome?', icon: 'info', intro: 'Falta marcar onde você joga. Abra **Meu cadastro**, marque as posições e salve.', link: { href: '/perfil', label: 'Abrir Meu cadastro' } },
   { id: 'sair', title: 'Como saio de um clube?', icon: 'info', intro: 'Abra o clube e a aba **Membros** e clique em **Sair do clube**. Os jogos que você disputou continuam na classificação. O presidente precisa passar a presidência antes.' },
+  { id: 'denunciar', title: 'Vi uma foto imprópria. O que faço?', icon: 'info', intro: 'Abra a ficha do jogador e clique em **Denunciar foto**. Para o escudo do seu clube, abra as informações do clube, no alto da tela. Nas listas, o botão é o triângulo com exclamação.', tip: 'A denúncia é secreta. A foto continua aparecendo até alguém analisar.' },
   {
     id: 'meus-dados', title: 'Como baixo meus dados ou excluo minha conta?', icon: 'info',
     intro: 'Abra **Meu cadastro** e desça até **Meus dados**. Clique em **Baixar meus dados** ou em **Excluir minha conta**.',

@@ -1,7 +1,6 @@
-using System.Threading.Channels;
-using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Notifications;
 using CadeAEscalacao.Domain.Notifications;
+using CadeAEscalacao.Infrastructure.Notifications;
 
 namespace CadeAEscalacao.Api.Endpoints;
 
@@ -21,36 +20,37 @@ public static class NotificationEndpoints
     }
 }
 
-/// <summary>Fila em memória dos avisos: quem agiu recebe a resposta sem esperar o envio.</summary>
-internal sealed class NotificationQueue : INotificationQueue
+/// <summary>Entrega os avisos gravados: logo que um entra e, de minuto em minuto, os que falharam ou ficaram de antes de a API reiniciar.</summary>
+internal sealed partial class NotificationWorker(
+    NotificationSignal signal, IServiceScopeFactory scopes, TimeProvider clock, ILogger<NotificationWorker> logger) : BackgroundService
 {
-    private readonly Channel<Notification> _channel = Channel.CreateUnbounded<Notification>(new() { SingleReader = true });
+    private static readonly TimeSpan Interval = TimeSpan.FromMinutes(1);
 
-    public ChannelReader<Notification> Reader => _channel.Reader;
-
-    public void Enqueue(Notification notification) => _channel.Writer.TryWrite(notification);
-}
-
-/// <summary>Entrega os avisos da fila, um de cada vez. Um erro num aviso não para os outros.</summary>
-internal sealed partial class NotificationWorker(NotificationQueue queue, IServiceScopeFactory scopes, ILogger<NotificationWorker> logger)
-    : BackgroundService
-{
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        await foreach (var notification in queue.Reader.ReadAllAsync(stoppingToken))
+        while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                await using var scope = scopes.CreateAsyncScope();
-                await scope.ServiceProvider.GetRequiredService<NotificationDelivery>().DeliverAsync(notification, stoppingToken);
+                while (await DeliverNextAsync(stoppingToken))
+                {
+                }
             }
             catch (Exception e) when (e is not OperationCanceledException)
             {
-                LogFailure(notification.Kind, e);
+                LogFailure(e);
             }
+
+            await signal.WaitAsync(Interval, stoppingToken);
         }
     }
 
-    [LoggerMessage(LogLevel.Error, "Falha ao entregar o aviso {Kind}.")]
-    private partial void LogFailure(NotificationKind kind, Exception exception);
+    private async Task<bool> DeliverNextAsync(CancellationToken ct)
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<NotificationDelivery>().DeliverNextAsync(clock.GetUtcNow().UtcDateTime, ct);
+    }
+
+    [LoggerMessage(LogLevel.Error, "Falha ao entregar os avisos. Uma nova tentativa sai em instantes.")]
+    private partial void LogFailure(Exception exception);
 }

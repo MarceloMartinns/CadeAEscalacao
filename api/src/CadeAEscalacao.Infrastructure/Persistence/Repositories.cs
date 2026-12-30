@@ -1,5 +1,6 @@
 using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Common;
+using CadeAEscalacao.Application.Moderation;
 using CadeAEscalacao.Domain.Bets;
 using CadeAEscalacao.Domain.Championships;
 using CadeAEscalacao.Domain.Clubs;
@@ -8,6 +9,7 @@ using CadeAEscalacao.Domain.Finance;
 using CadeAEscalacao.Domain.Forum;
 using CadeAEscalacao.Domain.Friendlies;
 using CadeAEscalacao.Domain.GameDays;
+using CadeAEscalacao.Domain.Moderation;
 using CadeAEscalacao.Domain.Notifications;
 using CadeAEscalacao.Domain.People;
 using CadeAEscalacao.Domain.Records;
@@ -120,6 +122,40 @@ internal sealed class PushDeviceRepository(AppDbContext db) : Repository<PushDev
 
     public async Task<IReadOnlyList<PushDevice>> ListByPeopleAsync(IReadOnlyCollection<Guid> personIds, CancellationToken ct) =>
         personIds.Count == 0 ? [] : await Set.Where(d => personIds.Contains(d.PersonId)).ToListAsync(ct);
+}
+
+internal sealed class QueuedNotificationRepository(AppDbContext db)
+    : Repository<QueuedNotification>(db, "Aviso não encontrado."), IQueuedNotificationRepository
+{
+    public async Task<QueuedNotification?> ClaimNextAsync(DateTime now, DateTime until, CancellationToken ct)
+    {
+        while (await Set.Where(n => n.DueAt <= now).OrderBy(n => n.DueAt).Select(n => (Guid?)n.Id).FirstOrDefaultAsync(ct) is { } id)
+        {
+            // Quem consegue mudar a data fica com o aviso; se outra cópia da API chegou antes, tenta o próximo.
+            var claimed = await Set.Where(n => n.Id == id && n.DueAt <= now)
+                .ExecuteUpdateAsync(set => set.SetProperty(n => n.DueAt, until).SetProperty(n => n.Attempts, n => n.Attempts + 1), ct);
+            if (claimed == 1)
+            {
+                return await GetAsync(id, ct);
+            }
+        }
+
+        return null;
+    }
+}
+
+internal sealed class ImageReportRepository(AppDbContext db) : Repository<ImageReport>(db, "Esta denúncia já foi resolvida."), IImageReportRepository
+{
+    public async Task<IReadOnlyList<ImageReport>> ListOpenAsync(IReadOnlyCollection<Guid>? personIds, CancellationToken ct)
+    {
+        var open = Set.Where(r => !r.IsDismissed);
+        return personIds is null ? await open.ToListAsync(ct)
+            : personIds.Count == 0 ? []
+            : await open.Where(r => r.PersonId != null && personIds.Contains(r.PersonId.Value)).ToListAsync(ct);
+    }
+
+    public async Task<IReadOnlyList<ImageReport>> ListByImageAsync(string imagePath, CancellationToken ct) =>
+        await Set.Where(r => r.ImagePath == imagePath).ToListAsync(ct);
 }
 
 internal sealed class FriendlyRepository(AppDbContext db) : Repository<Friendly>(db, "Amistoso não encontrado."), IFriendlyRepository

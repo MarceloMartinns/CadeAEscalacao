@@ -8,7 +8,7 @@ import { api, useAction, useGet } from '../../api/client'
 import type { ChampionshipDetails, GameDayDetails, GameEntry, Side } from '../../api/types'
 import { Async } from '../../components/Async'
 import { GuestField } from '../../components/GuestField'
-import { ScorersFields } from '../../components/ScorersFields'
+import { StatsFields } from '../../components/StatsFields'
 import { FormDrawer } from '../../components/SideDrawer'
 import { Page } from '../../components/Page'
 import { PositionPills } from '../../components/Positions'
@@ -17,7 +17,7 @@ import { nameOf, PlayerRow, seasonIdOn } from '../../components/PlayerProfile'
 import { Columns, Rows, Section, Toolbar } from '../../components/Section'
 import { formatLongDate, formatResult } from '../../lib/format'
 import { countOf, gameStatusLabel, kindLabel, scoreUnit } from '../../lib/labels'
-import { exceedsScore, fromGoals, hasScorers, toGoals } from '../../lib/goals'
+import { fromStats, hasPlayerStats, statsProblems, toStats } from '../../lib/stats'
 import { SIDES, teamsOf } from '../../lib/teams'
 import { GameDateDrawer } from './GameDate'
 import { ShareGameDrawer } from './ShareGameDrawer'
@@ -293,7 +293,7 @@ function Lineup({ day, championship }: Props) {
   const [dialog, setDialog] = useState<'result' | 'replace' | 'cancel' | null>(null)
   const [scoreA, setScoreA] = useState(day.scoreA)
   const [scoreB, setScoreB] = useState(day.scoreB)
-  const [goals, setGoals] = useState(() => toGoals(day.playing.map((e) => ({ playerId: e.id, goals: e.goals }))))
+  const [stats, setStats] = useState(() => toStats(day.playing.map((e) => ({ ...e, playerId: e.id }))))
   const [leaving, setLeaving] = useState<string | null>(null)
   const [arriving, setArriving] = useState<string | null>(null)
   const [isEditing, setIsEditing] = useState(false)
@@ -304,7 +304,7 @@ function Lineup({ day, championship }: Props) {
   const url = `/api/game-days/${day.id}`
   const unit = championship ? scoreUnit[championship.settings.modality] : 'pontos'
   const form = { pending, onClose: () => setDialog(null) }
-  const countsGoals = hasScorers(championship?.settings.modality)
+  const hasStats = hasPlayerStats(championship?.settings.modality)
   const scoring = SIDES.map((side) => ({ name: teams[side].name, score: side === 'A' ? scoreA : scoreB, players: day.playing.filter((e) => e.side === side).map((e) => ({ id: e.id, name: nameOf(e) })) }))
   const submit = (action: () => Promise<unknown>, message: string) => void run(action, message).then((ok) => ok && setDialog(null))
 
@@ -335,10 +335,10 @@ function Lineup({ day, championship }: Props) {
         </Box>
       )}
       {dialog === 'result' && (
-        <FormDrawer {...form} title="Placar" submitLabel="Salvar placar" disabled={scoreA === null || scoreB === null || (!day.allowsDraw && scoreA === scoreB) || (countsGoals && scoring.some((team) => exceedsScore(team, goals)))} onSubmit={() => submit(() => api.put(`${url}/result`, { scoreA, scoreB, goals: countsGoals ? fromGoals(goals) : [] }), 'Placar salvo. A classificação foi atualizada.')}>
+        <FormDrawer {...form} title="Placar" submitLabel="Salvar placar" disabled={scoreA === null || scoreB === null || (!day.allowsDraw && scoreA === scoreB) || (hasStats && statsProblems(scoring, stats).length > 0)} onSubmit={() => submit(() => api.put(`${url}/result`, { scoreA, scoreB, stats: hasStats ? fromStats(stats) : [] }), 'Placar salvo. A classificação foi atualizada.')}>
           <NumberField label={`${teams.A.name} (${unit})`} min={0} max={300} value={scoreA} onChange={setScoreA} />
           <NumberField label={`${teams.B.name} (${unit})`} min={0} max={300} value={scoreB} onChange={setScoreB} helperText={day.allowsDraw ? undefined : 'Esta modalidade não tem empate.'} />
-          {countsGoals && <ScorersFields teams={scoring} value={goals} onChange={setGoals} />}
+          {hasStats && <StatsFields teams={scoring} value={stats} onChange={setStats} />}
         </FormDrawer>
       )}
       {dialog === 'replace' && (
@@ -393,6 +393,9 @@ function SideCard({ day, championship, side, entries, children }: Props & { side
               {entry.id === day.coachEntryId && <Chip label="professor" color="info" />}
               {entry.id === day.partnerEntryId && <Chip label="dupla" color="info" />}
               {entry.goals > 0 && <Chip label={countOf(entry.goals, ['gol', 'gols'])} color="success" />}
+              {entry.assists > 0 && <Chip label={countOf(entry.assists, ['assistência', 'assistências'])} />}
+              {entry.yellowCards > 0 && <Chip label={countOf(entry.yellowCards, ['amarelo', 'amarelos'])} backgroundColor="#FDE68A" textColor="#422006" />}
+              {entry.redCards > 0 && <Chip label={countOf(entry.redCards, ['vermelho', 'vermelhos'])} backgroundColor="#B91C1C" textColor="#FFFFFF" />}
             </PlayerRow>
           ))}
         </Rows>

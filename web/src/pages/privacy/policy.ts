@@ -10,9 +10,10 @@ export const policy: PolicyTopic[] = [
     items: [
       'Conta: seu e-mail e sua senha. A senha é guardada embaralhada, e ninguém consegue lê-la.',
       'Cadastro: nome, sobrenome, apelido, data de nascimento, peso, altura, pé e mão preferidos, esportes e posições. A foto é opcional.',
-      'Uso: clubes, jogos, placares, gols, votos, notas de habilidade, palpites, recordes e o que você escreve na Resenha.',
+      'Uso: clubes, jogos, placares, gols, assistências, cartões, votos, notas de habilidade, palpites, recordes e o que você escreve na Resenha.',
       'Pagamentos: valores e anotações que a diretoria do clube registra. O sistema não recebe dinheiro nem guarda dados de cartão.',
       'Avisos: se você ativar, o endereço que o navegador cria para enviar avisos ao seu aparelho.',
+      'Denúncias: se você denunciar uma foto, guardamos o motivo, a data e quem denunciou.',
       'Aceite: o dia em que você aceitou esta política e a versão dela.',
     ],
   },
@@ -33,6 +34,7 @@ export const policy: PolicyTopic[] = [
       'Quem tem conta no sistema pode achar você pelo nome ou apelido e ver sua foto, por exemplo para convidar. Nos campeonatos públicos, todos com conta veem os participantes.',
       'A diretoria do clube vê a sua conta de pagamentos e dá uma nota interna aos jogadores.',
       'Seus votos são secretos: aparecem só as médias e os totais.',
+      'Fotos denunciadas são analisadas pela diretoria do clube ou pelo administrador do sistema, que podem removê-las. As telas não mostram quem denunciou.',
       'As fotos ficam em endereços longos e difíceis de adivinhar, mas quem tiver o endereço consegue abrir a imagem sem entrar no sistema.',
     ],
   },
@@ -54,7 +56,7 @@ export const policy: PolicyTopic[] = [
     title: 'Por quanto tempo guardamos',
     paragraphs: [
       'Guardamos seus dados enquanto você tiver conta. Você pode excluí-la quando quiser, em Meu cadastro.',
-      'Ao excluir, apagamos seu e-mail, senha, cadastro, foto, avisos e textos da Resenha. Os resultados dos jogos e os valores do caixa do clube continuam, com o nome “Jogador removido”, para não mudar a classificação e as contas dos outros.',
+      'Ao excluir, apagamos seu e-mail, senha, cadastro, foto, avisos e textos da Resenha. Os resultados dos jogos e os valores do caixa do clube continuam, com o nome “Jogador removido”, para não mudar a classificação e as contas dos outros. As denúncias que você fez continuam sem o seu nome.',
     ],
   },
   {

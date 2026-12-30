@@ -3,6 +3,7 @@ import { Button, Chip, Typography } from '@tessera-ts/assets'
 import type { ReactNode } from 'react'
 import type { ClubDetails } from '../../api/types'
 import { CopyText } from '../../components/CopyText'
+import { ReportImage } from '../../components/ReportImage'
 import { Row, Rows } from '../../components/Section'
 import { SideDrawer } from '../../components/SideDrawer'
 import { roleLabel } from '../../lib/labels'
@@ -26,6 +27,7 @@ export function ClubInfoDrawer({ club, onClose }: { club: ClubDetails; onClose: 
           {board.map(({ person, role }) => <Row key={person.id} person={person} end={<Chip label={roleLabel[role]} />}><Typography fontWeight={600}>{person.name}</Typography></Row>)}
         </Rows>
       </Block>
+      {!isBoard && <ReportImage clubId={club.id} name={club.profile.name} imageUrl={club.crestUrl} />}
     </SideDrawer>
   )
 }

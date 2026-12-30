@@ -49,7 +49,7 @@ public sealed class TournamentTests
     }
 
     [Fact]
-    public void RegisterResult_WithGoals_OnlyFromTheTwoTeamsAndWithinTheScore()
+    public void RegisterResult_WithStats_OnlyFromTheTwoTeamsAndWithinTheScore()
     {
         var tournament = Open(TournamentKind.Teams);
         var home = tournament.AddTeam(Sheet("Raios", Bia) with { GuestNames = ["Zeca"] });
@@ -59,15 +59,20 @@ public sealed class TournamentTests
         var game = tournament.Fixtures.Single(f => new[] { f.HomeId, f.AwayId }.ToHashSet().SetEquals([home.Id, away.Id]));
         Guid Player(Entrant team, Guid? person) => tournament.PlayersOf(team.Id).Single(p => p.PersonId == person).Id;
         var (bia, zeca, caio) = (Player(home, Bia), Player(home, null), Player(away, Caio));
-        void Score(params PlayerGoals[] goals) => tournament.RegisterResult(game.Id, 2, 2, null, goals);
+        void Score(params PlayerStats[] stats) => tournament.RegisterResult(game.Id, 2, 2, null, stats);
 
-        Assert.Throws<DomainException>(() => Score(new PlayerGoals(Player(other, Ana), 1)));
-        Assert.Throws<DomainException>(() => Score(new PlayerGoals(bia, 2), new PlayerGoals(zeca, 1)));
+        Assert.Throws<DomainException>(() => Score(new PlayerStats(Player(other, Ana), 1)));
+        Assert.Throws<DomainException>(() => Score(new PlayerStats(bia, 2), new PlayerStats(zeca, 1)));
         Assert.False(game.HasResult);
 
-        Score(new PlayerGoals(bia, 1), new PlayerGoals(zeca, 1), new PlayerGoals(caio, 1));
-        Score(new PlayerGoals(bia, 2), new PlayerGoals(caio, 1));
-        Assert.Equal([(bia, 2), (caio, 1)], tournament.Goals.OrderByDescending(g => g.Count).Select(g => (g.PlayerId, g.Count)));
+        Score(new PlayerStats(bia, 1), new PlayerStats(zeca, 1), new PlayerStats(caio, 1));
+        Score(new PlayerStats(bia, 2), new PlayerStats(caio, 1));
+        Assert.Equal([(bia, 2), (caio, 1)], tournament.Stats.OrderByDescending(s => s.Goals).Select(s => (s.PlayerId, s.Goals)));
+
+        // Só um cartão também conta.
+        Score(new PlayerStats(bia, 2), new PlayerStats(caio, YellowCards: 1));
+        Assert.Equal((0, 1), tournament.Stats.Where(s => s.PlayerId == caio).Select(s => (s.Goals, s.YellowCards)).Single());
+        Score(new PlayerStats(bia, 2), new PlayerStats(caio, 1));
 
         // Quem tem gols não some da equipe por uma edição; quem não tem, sai.
         Assert.Throws<DomainException>(() => tournament.UpdateTeam(home.Id, Sheet("Raios") with { GuestNames = ["Zeca"] }));
@@ -75,7 +80,7 @@ public sealed class TournamentTests
 
         // Quem sai do clube leva os gols; o placar fica.
         tournament.RemovePlayer(Bia);
-        Assert.Equal(caio, Assert.Single(tournament.Goals).PlayerId);
+        Assert.Equal(caio, Assert.Single(tournament.Stats).PlayerId);
         Assert.Equal((2, 2), (game.HomeScore, game.AwayScore));
     }
 

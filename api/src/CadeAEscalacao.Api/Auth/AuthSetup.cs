@@ -81,11 +81,13 @@ internal static class AuthSetup
     }
 }
 
-internal sealed class CurrentUser(IHttpContextAccessor accessor) : ICurrentUser
+internal sealed class CurrentUser(IHttpContextAccessor accessor, IConfiguration configuration) : ICurrentUser
 {
     public Guid UserId => Guid.Parse(Claim(ClaimTypes.NameIdentifier));
 
     public string Email => Claim(ClaimTypes.Email);
+
+    public bool IsAdmin => configuration["Admin:Email"] is { Length: > 0 } email && string.Equals(email.Trim(), Email, StringComparison.OrdinalIgnoreCase);
 
     private string Claim(string type) =>
         accessor.HttpContext?.User.FindFirstValue(type) ?? throw new ForbiddenException("Entre na sua conta para continuar.");

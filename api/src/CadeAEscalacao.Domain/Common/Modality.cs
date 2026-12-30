@@ -93,8 +93,8 @@ public sealed record ModalityRules(
 
     public static ModalityRules For(Modality modality) => All[modality];
 
-    /// <summary>O placar é em gols, que têm autor.</summary>
-    public bool HasScorers => HasPenalties;
+    /// <summary>O placar é em gols, que têm autor e assistência, e há cartões.</summary>
+    public bool HasPlayerStats => HasPenalties;
 
     public void EnsureScore(int scoreA, int scoreB) => EnsureScore(scoreA, scoreB, AllowsDraw);
 

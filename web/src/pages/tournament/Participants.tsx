@@ -6,6 +6,7 @@ import { useState, type ReactNode } from 'react'
 import { useNavigate } from 'react-router'
 import { api, useAction, useGet } from '../../api/client'
 import type { ClubSummary, Entrant, TournamentDetails } from '../../api/types'
+import { ReportImage } from '../../components/ReportImage'
 import { SearchPicker } from '../../components/SearchPicker'
 import { Columns, Row, Rows, Section } from '../../components/Section'
 import { FormDrawer, SideDrawer } from '../../components/SideDrawer'
@@ -119,7 +120,11 @@ export function Participants({ tournament }: Props) {
     <Typography fontSize={14} textColor="text.secondary">{[playersText(entrant.players.length), entrant.captain && `Responsável: ${entrant.captain.name}`].filter(Boolean).join(' · ')}</Typography>
   )
   const line = (entrant: Entrant, end?: ReactNode) => (
-    <Row key={entrant.id} end={end} onOpen={kind === 'Teams' && entrant.status !== 'Invited' ? () => setOpenId(entrant.id) : undefined}>
+    <Row
+      key={entrant.id}
+      end={<>{end}{kind !== 'Teams' && !entrant.isMine && <ReportImage compact personId={entrant.personId} clubId={entrant.clubId} name={entrant.name} imageUrl={entrant.imageUrl} />}</>}
+      onOpen={kind === 'Teams' && entrant.status !== 'Invited' ? () => setOpenId(entrant.id) : undefined}
+    >
       <EntrantMark entrant={entrant} size={34} />
       <Typography fontWeight={600}>{entrant.name}</Typography>
       {about(entrant)}
@@ -219,7 +224,7 @@ function TeamDrawer({ tournament, team, onClose }: Props & { team: Entrant; onCl
       {team.players.length > 0 && (
         <Rows label="Jogadores">
           {team.players.map((player) => (
-            <Row key={player.id} person={{ name: player.name, photoUrl: player.person?.photoUrl }}><Typography fontWeight={600}>{player.name}</Typography></Row>
+            <Row key={player.id} person={{ name: player.name, photoUrl: player.person?.photoUrl }} end={<ReportImage compact personId={player.person?.id} name={player.name} imageUrl={player.person?.photoUrl} />}><Typography fontWeight={600}>{player.name}</Typography></Row>
           ))}
         </Rows>
       )}

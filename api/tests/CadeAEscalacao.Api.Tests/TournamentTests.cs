@@ -88,12 +88,12 @@ public sealed class TournamentTests : IDisposable
         // Lança os gols e depois corrige: sobe o de um jogador e tira o do outro.
         var played = await ana.GetAsync<TournamentDetails>(url);
         var players = played.Entrants.SelectMany(e => e.Players).Select(p => p.Id).ToList();
-        foreach (var goals in new object[][] { [.. players.Select(p => new { playerId = p, goals = 1 })], [new { playerId = players[0], goals = 2 }] })
+        foreach (var stats in new object[][] { [.. players.Select(p => new { playerId = p, goals = 1 })], [new { playerId = players[0], goals = 2, redCards = 1 }] })
         {
-            await ana.PutAsync($"{url}/fixtures/{played.Fixtures[0].Id}/result", new { homeScore = 2, awayScore = 2, penalties = new { home = 5, away = 4 }, goals });
+            await ana.PutAsync($"{url}/fixtures/{played.Fixtures[0].Id}/result", new { homeScore = 2, awayScore = 2, penalties = new { home = 5, away = 4 }, stats });
         }
 
-        Assert.Equal(new PlayerGoals(players[0], 2), Assert.Single((await ana.GetAsync<TournamentDetails>(url)).Fixtures[0].Goals));
+        Assert.Equal(new PlayerStats(players[0], 2, RedCards: 1), Assert.Single((await ana.GetAsync<TournamentDetails>(url)).Fixtures[0].Stats));
         var final = await ana.GetAsync<TournamentDetails>(url);
         Assert.Equal(TournamentStatus.Finished, final.Status);
         Assert.Contains(final.Entrants, e => e.Id == final.ChampionId);

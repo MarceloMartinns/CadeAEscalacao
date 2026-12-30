@@ -3,6 +3,7 @@ import { useState, type ReactNode } from 'react'
 import { useGet } from '../api/client'
 import type { ChampionshipDetails, ClubDetails, GameEntry, Person, PersonSkills, SeasonProfiles } from '../api/types'
 import { Async } from './Async'
+import { ReportImage } from './ReportImage'
 import { Row } from './Section'
 import { SideDrawer } from './SideDrawer'
 import { SkillProfile } from './SkillProfile'
@@ -33,7 +34,10 @@ export function PlayerProfile({ clubId, championshipId, seasonId, person, childr
     <Async query={club}>{({ skills }) => (
       <Async query={votes}>{(people) => (
         <Async query={season}>{(data) => (
+          <>
           <SkillProfile name={person.name} photoUrl={person.photoUrl} season={data} player={data.players.find((p) => p.person.id === person.id)} skills={skills} ratings={people.find((p) => p.person.id === person.id)?.skills}>{children}</SkillProfile>
+          <ReportImage personId={person.id} name={person.name} imageUrl={person.photoUrl} />
+          </>
         )}</Async>
       )}</Async>
     )}</Async>

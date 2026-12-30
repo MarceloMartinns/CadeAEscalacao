@@ -6,6 +6,7 @@ import { api, useAction } from '../../api/client'
 import type { ClubDetails, Friendly, Person } from '../../api/types'
 import { AttendanceButtons } from '../../components/AttendanceButtons'
 import { GuestField } from '../../components/GuestField'
+import { ReportImage } from '../../components/ReportImage'
 import { FormDrawer, SideDrawer } from '../../components/SideDrawer'
 import { Row, Rows } from '../../components/Section'
 import { formatDateTime } from '../../lib/format'
@@ -66,6 +67,8 @@ export function FriendlyDrawer({ club, friendly, onClose }: { club: ClubDetails;
       {list(maxPlayers === null ? `Vão jogar (${going.length})` : `Vão jogar (${going.length} de ${maxPlayers})`, going, 'Ninguém na lista.')}
       {list('Suplência', waiting)}
       {notGoing.length > 0 && <Typography textColor="text.secondary">Não vão: {notGoing.map((p) => p.name).join(', ')}.</Typography>}
+
+      <ReportImage clubId={friendly.opponentClubId} name={opponentName} imageUrl={friendly.opponentCrestUrl} />
 
       {dialog === 'add' && (
         <FormDrawer title="Colocar jogadores na lista" submitLabel={personIds.length > 1 ? `Colocar ${personIds.length} na lista` : 'Colocar na lista'} pending={pending} disabled={personIds.length === 0} onClose={close} onSubmit={() => submit(() => api.put(attendanceUrl, { isGoing: true, personIds }), personIds.length > 1 ? `${personIds.length} nomes colocados na lista.` : 'Nome colocado na lista.')}>

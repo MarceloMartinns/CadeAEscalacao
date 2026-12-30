@@ -7,6 +7,7 @@ using CadeAEscalacao.Domain.Finance;
 using CadeAEscalacao.Domain.Forum;
 using CadeAEscalacao.Domain.Friendlies;
 using CadeAEscalacao.Domain.GameDays;
+using CadeAEscalacao.Domain.Moderation;
 using CadeAEscalacao.Domain.Notifications;
 using CadeAEscalacao.Domain.People;
 using CadeAEscalacao.Domain.Records;
@@ -124,6 +125,30 @@ internal sealed class PushDeviceConfiguration : IEntityTypeConfiguration<PushDev
         builder.HasIndex(d => d.Endpoint).IsUnique();
         builder.HasIndex(d => d.PersonId);
         builder.HasOne<Person>().WithMany().HasForeignKey(d => d.PersonId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class QueuedNotificationConfiguration : IEntityTypeConfiguration<QueuedNotification>
+{
+    public void Configure(EntityTypeBuilder<QueuedNotification> builder)
+    {
+        builder.IsAggregate("queued_notifications");
+        builder.Property(n => n.Body).HasMaxLength(500);
+        builder.HasIndex(n => n.DueAt);
+        builder.HasOne<Person>().WithMany().HasForeignKey(n => n.PersonId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<PushDevice>().WithMany().HasForeignKey(n => n.DeviceId).OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
+internal sealed class ImageReportConfiguration : IEntityTypeConfiguration<ImageReport>
+{
+    public void Configure(EntityTypeBuilder<ImageReport> builder)
+    {
+        builder.IsAggregate("image_reports");
+        builder.HasIndex(r => new { r.ImagePath, r.ReporterId }).IsUnique();
+        builder.HasOne<Person>().WithMany().HasForeignKey(r => r.PersonId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<Person>().WithMany().HasForeignKey(r => r.ReporterId).OnDelete(DeleteBehavior.SetNull);
+        builder.HasOne<Club>().WithMany().HasForeignKey(r => r.ClubId).OnDelete(DeleteBehavior.Cascade);
     }
 }
 
@@ -285,8 +310,8 @@ internal sealed class TournamentConfiguration : IEntityTypeConfiguration<Tournam
             f.Ignore(x => x.HasResult);
             f.Ignore(x => x.WinnerId);
         });
-        builder.HasParts(t => t.Goals, "tournament_goals", "TournamentId", g =>
-            g.HasIndex(nameof(FixtureGoals.FixtureId), nameof(FixtureGoals.PlayerId)).IsUnique());
+        builder.HasParts(t => t.Stats, "tournament_player_stats", "TournamentId", s =>
+            s.HasIndex(nameof(FixtureStats.FixtureId), nameof(FixtureStats.PlayerId)).IsUnique());
     }
 }
 

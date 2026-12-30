@@ -283,19 +283,32 @@ describe('escalação', () => {
     expect(screen.queryByRole('button', { name: 'Editar times' })).not.toBeInTheDocument()
   })
 
-  it('o placar aceita quem fez os gols, e a escalação mostra', async () => {
-    const playing = [gameEntry(ana, { side: 'A', goals: 2 }), gameEntry(bia, { side: 'B' }), gameEntry(caio, { side: 'A' }), gameEntry(davi, { side: 'B' })]
+  it('o placar aceita gols, assistências e cartões, e a escalação mostra', async () => {
+    const none = { goals: 0, assists: 0, yellowCards: 0, redCards: 0 }
+    const playing = [gameEntry(ana, { side: 'A', goals: 2 }), gameEntry(bia, { side: 'B', yellowCards: 1 }), gameEntry(caio, { side: 'A' }), gameEntry(davi, { side: 'B' })]
     const user = openGame(gameDay({ status: 'Finished', playing, scoreA: 4, scoreB: 0, difference: 4 }, { canAssignSides: false }))
     serve({ 'PUT /api/game-days/g1/result': undefined })
     expect(await screen.findByText('2 gols')).toBeInTheDocument()
+    expect(screen.getByText('1 amarelo')).toBeInTheDocument()
     await user.click(button('Corrigir placar'))
     // Quem não marcou não aparece: o Time B ficou em zero.
     const caioGoals = await screen.findByRole('spinbutton', { name: 'Gols de Caio' })
     expect(screen.queryByRole('spinbutton', { name: 'Gols de Bia' })).not.toBeInTheDocument()
     await user.clear(caioGoals)
     await user.type(caioGoals, '1')
+    await user.click(screen.getByRole('tab', { name: 'Assistências' }))
+    await user.click(button('Mais uma assistência de Ana'))
+    expect(screen.getByText('1 de 4 com assistência')).toBeInTheDocument()
+    // O cartão vale para os dois times, também para o que não marcou.
+    await user.click(screen.getByRole('tab', { name: 'Amarelos (1)' }))
+    expect(screen.getByRole('spinbutton', { name: 'Cartões amarelos de Bia' })).toHaveValue('1')
+    await user.click(screen.getByRole('tab', { name: 'Vermelhos' }))
+    await user.click(button('Mais um cartão vermelho de Davi'))
+    expect(button('Mais um cartão vermelho de Davi')).toBeDisabled()
     await user.click(button('Salvar placar'))
-    await waitFor(() => expect(writes()).toEqual([{ method: 'PUT', url: '/api/game-days/g1/result', body: { scoreA: 4, scoreB: 0, goals: [{ playerId: 'e-ana', goals: 2 }, { playerId: 'e-caio', goals: 1 }] } }]))
+    await waitFor(() => expect(writes()).toEqual([{ method: 'PUT', url: '/api/game-days/g1/result', body: { scoreA: 4, scoreB: 0, stats: [
+      { ...none, playerId: 'e-ana', goals: 2, assists: 1 }, { ...none, playerId: 'e-bia', yellowCards: 1 }, { ...none, playerId: 'e-caio', goals: 1 }, { ...none, playerId: 'e-davi', redCards: 1 },
+    ] } }]))
   })
 
   it('com a escalação pronta, o placar é só da diretoria', async () => {

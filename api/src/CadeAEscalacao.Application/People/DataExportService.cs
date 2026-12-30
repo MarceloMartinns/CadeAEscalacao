@@ -9,6 +9,7 @@ using CadeAEscalacao.Domain.Common;
 using CadeAEscalacao.Domain.Finance;
 using CadeAEscalacao.Domain.Friendlies;
 using CadeAEscalacao.Domain.GameDays;
+using CadeAEscalacao.Domain.Moderation;
 using CadeAEscalacao.Domain.Notifications;
 using CadeAEscalacao.Domain.People;
 using CadeAEscalacao.Domain.Tournaments;
@@ -145,6 +146,12 @@ public sealed class DataExportService(
             }),
             ["curtidasEm"] = List(data.Topics.Where(t => t.Likes.Any(l => l.PersonId == me)), t => t.Title),
         };
+        file["denunciasDeFotosQueFiz"] = List(data.ImageReportsMade.OrderBy(r => r.CreatedAt), r => new JsonObject
+        {
+            ["data"] = Moment(r.CreatedAt),
+            ["imagem"] = r.ClubId is null ? "Foto de uma pessoa" : "Escudo de um clube",
+            ["motivo"] = Label(r.Reason),
+        });
         file["palpites"] = List(data.Wagers.OrderBy(w => w.Id), w => new JsonObject
         {
             ["clube"] = Club(w.ClubId),
@@ -235,12 +242,16 @@ public sealed class DataExportService(
         ["tirouONome"] = entry.IsOut,
         ["saldoDoMeuTime"] = day.Status == GameDayStatus.Finished && entry.Side is { } side ? day.DifferenceFor(side) : null,
         ["gols"] = entry.Goals,
+        ["assistencias"] = entry.Assists,
+        ["cartoesAmarelos"] = entry.YellowCards,
+        ["cartoesVermelhos"] = entry.RedCards,
     };
 
     private static JsonObject TournamentOf(Tournament tournament, Guid me)
     {
         var player = tournament.Players.FirstOrDefault(p => p.PersonId == me);
         var entrant = tournament.FindByPerson(me);
+        var stats = tournament.Stats.Where(s => s.PlayerId == player?.Id).ToList();
         return new JsonObject
         {
             ["nome"] = tournament.Name,
@@ -249,7 +260,10 @@ public sealed class DataExportService(
             ["organizo"] = tournament.IsOrganizer(me),
             ["inscricao"] = entrant is null ? null : Label(entrant.Status),
             ["equipe"] = player is null ? entrant?.Name : tournament.GetEntrant(player.EntrantId).Name,
-            ["gols"] = player is null ? 0 : tournament.Goals.Where(g => g.PlayerId == player.Id).Sum(g => g.Count),
+            ["gols"] = stats.Sum(s => s.Goals),
+            ["assistencias"] = stats.Sum(s => s.Assists),
+            ["cartoesAmarelos"] = stats.Sum(s => s.YellowCards),
+            ["cartoesVermelhos"] = stats.Sum(s => s.RedCards),
         };
     }
 
@@ -310,6 +324,15 @@ public sealed class DataExportService(
         Domain.Common.Position.PowerForward => "Ala-pivô",
         Domain.Common.Position.Center => "Pivô",
         _ => value.ToString(),
+    };
+
+    private static string Label(ImageReportReason value) => value switch
+    {
+        ImageReportReason.Nudity => "Nudez ou conteúdo sexual",
+        ImageReportReason.Violence => "Violência",
+        ImageReportReason.Offensive => "Ofensa ou preconceito",
+        ImageReportReason.Impersonation => "Usa a foto de outra pessoa",
+        _ => "Outro motivo",
     };
 
     private static string Label(NotificationKind value) => value switch

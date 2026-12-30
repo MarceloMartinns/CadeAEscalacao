@@ -21,6 +21,9 @@ public interface ICurrentUser
     Guid UserId { get; }
 
     string Email { get; }
+
+    /// <summary>Administrador do sistema, definido na configuração. Só cuida das imagens denunciadas.</summary>
+    bool IsAdmin { get; }
 }
 
 /// <summary>Grava tudo que mudou em uma transação.</summary>
@@ -123,6 +126,16 @@ public interface IPushDeviceRepository : IRepository<PushDevice>
     Task<IReadOnlyList<PushDevice>> ListByPeopleAsync(IReadOnlyCollection<Guid> personIds, CancellationToken ct);
 }
 
+/// <summary>Avisos gravados, esperando o envio.</summary>
+public interface IQueuedNotificationRepository : IRepository<QueuedNotification>
+{
+    /// <summary>
+    /// Pega o próximo aviso vencido e o reserva até <paramref name="until"/>, para outra cópia da API não mandar o mesmo.
+    /// Se o envio for interrompido, ele volta a valer depois disso. Nulo quando não há nenhum.
+    /// </summary>
+    Task<QueuedNotification?> ClaimNextAsync(DateTime now, DateTime until, CancellationToken ct);
+}
+
 public enum PushResult
 {
     Sent,
@@ -142,7 +155,7 @@ public interface IPushSender
     Task<PushResult> SendAsync(PushDevice device, string payload, CancellationToken ct);
 }
 
-/// <summary>Fila dos avisos: entram depois de a mudança estar gravada e saem em segundo plano.</summary>
+/// <summary>Fila dos avisos. Chame antes de gravar: o aviso entra no banco junto com a mudança, tudo ou nada, e sai em segundo plano.</summary>
 public interface INotificationQueue
 {
     void Enqueue(Notification notification);

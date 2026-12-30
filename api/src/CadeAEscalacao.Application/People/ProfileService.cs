@@ -1,5 +1,6 @@
 using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Common;
+using CadeAEscalacao.Application.Moderation;
 using CadeAEscalacao.Domain.Common;
 using CadeAEscalacao.Domain.People;
 using FluentValidation;
@@ -42,7 +43,7 @@ public sealed class ProfileRequestValidator : AbstractValidator<ProfileRequest>
     }
 }
 
-public sealed class ProfileService(ICurrentUser user, IPersonRepository people, IImageStorage images, IUnitOfWork unitOfWork, TimeProvider clock)
+public sealed class ProfileService(ICurrentUser user, IPersonRepository people, IImageReportRepository imageReports, IImageStorage images, IUnitOfWork unitOfWork, TimeProvider clock)
 {
     public async Task<MeResponse> GetAsync(CancellationToken ct) => ToResponse(await people.FindByUserAsync(user.UserId, ct));
 
@@ -83,6 +84,7 @@ public sealed class ProfileService(ICurrentUser user, IPersonRepository people, 
     private async Task ReplacePhotoAsync(Person person, string? path, CancellationToken ct)
     {
         var previous = person.ChangePhoto(path);
+        await imageReports.RemoveOfImageAsync(previous, ct);
         await unitOfWork.SaveAsync(ct);
         if (previous is not null)
         {

@@ -58,7 +58,17 @@ public sealed class GameEntry
     public Side? Side { get; internal set; }
 
     /// <summary>Gols que fez no jogo, se alguém informou.</summary>
-    public int Goals { get; internal set; }
+    public int Goals { get; private set; }
+
+    /// <summary>Passes para gol, se alguém informou.</summary>
+    public int Assists { get; private set; }
+
+    public int YellowCards { get; private set; }
+
+    public int RedCards { get; private set; }
+
+    internal void SetStats(PlayerStats? stats) =>
+        (Goals, Assists, YellowCards, RedCards) = (stats?.Goals ?? 0, stats?.Assists ?? 0, stats?.YellowCards ?? 0, stats?.RedCards ?? 0);
 }
 
 /// <summary>Quem tem vaga e quem espera, em ordem de prioridade.</summary>

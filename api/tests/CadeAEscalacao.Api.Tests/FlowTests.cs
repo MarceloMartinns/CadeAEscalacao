@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Championships;
 using CadeAEscalacao.Application.Clubs;
 using CadeAEscalacao.Application.Common;
@@ -325,9 +326,14 @@ public sealed class FlowTests : IDisposable
         var others = day.Playing.Select(e => e.Id).Where(id => id != day.CoachEntryId && id != day.PartnerEntryId).ToList();
         await ana.PutAsync($"/api/game-days/{dayId}/sides", new { sideA = others.Take(2), sideB = others.Skip(2) });
         await ana.PutAsync($"/api/game-days/{dayId}/choice", new { side = "B" });
-        await ana.PutAsync($"/api/game-days/{dayId}/result", new { scoreA = 5, scoreB = 3, goals = new[] { new { playerId = day.CoachEntryId, goals = 4 } } });
+        await ana.PutAsync($"/api/game-days/{dayId}/result", new { scoreA = 5, scoreB = 3, stats = new[] { new { playerId = day.CoachEntryId, goals = 4, assists = 1, yellowCards = 1, redCards = 0 } } });
         var played = await ana.GetAsync<GameDayDetails>($"/api/game-days/{dayId}");
-        Assert.Equal(day.CoachEntryId, Assert.Single(played.Playing, e => e.Goals == 4).Id);
+        Assert.Equal(day.CoachEntryId, Assert.Single(played.Playing, e => e is { Goals: 4, Assists: 1, YellowCards: 1, RedCards: 0 }).Id);
+        // Só aparece quem tem alguma marca, e a temporada filtra.
+        var stats = Assert.Single(await ana.GetAsync<List<PlayerStatsRow>>($"/api/championships/{championshipId}/stats"));
+        Assert.Equal((me, 1, 4, 1, 1, 0), (stats.Person.Id, stats.Games, stats.Goals, stats.Assists, stats.YellowCards, stats.RedCards));
+        Assert.Equal(HttpStatusCode.NotFound, (await ana.Http.GetAsync($"/api/championships/{championshipId}/stats?seasonId={Guid.NewGuid()}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await (await _factory.SignUpAsync("Zilda")).Http.GetAsync($"/api/championships/{championshipId}/stats")).StatusCode);
 
         var ranking = await ana.GetAsync<List<RankingRow>>($"/api/championships/{championshipId}/ranking");
         Assert.Equal(6, ranking.Count);
@@ -766,6 +772,7 @@ public sealed class FlowTests : IDisposable
         await caio.PutAsync($"/api/notifications/preferences/{NotificationKind.GameListOpened}", new { enabled = false });
 
         var dayId = await ana.CreateAsync($"/api/championships/{championshipId}/game-days", new { date = "2026-12-27", coachPersonId = people[0], absentPersonIds = Array.Empty<Guid>() });
+        await _factory.DeliverAsync();
 
         var sent = Assert.Single(_factory.Push.Sent);
         Assert.Equal(("https://push.example.com/bia", "Lista aberta: Domingo"), (sent.Endpoint, sent.Title));
@@ -789,6 +796,7 @@ public sealed class FlowTests : IDisposable
         var others = day.Playing.Select(e => e.Id).Where(id => id != day.CoachEntryId && id != day.PartnerEntryId).ToList();
         await ana.PutAsync($"/api/game-days/{dayId}/sides", new { sideA = others.Take(2), sideB = others.Skip(2) });
         await ana.PutAsync($"/api/game-days/{dayId}/choice", new { side = "B" });
+        await _factory.DeliverAsync();
         _factory.Push.Clear();
 
         await ana.PutAsync($"/api/game-days/{dayId}/result", new { scoreA = 5, scoreB = 3 });
@@ -797,6 +805,7 @@ public sealed class FlowTests : IDisposable
 
         // O Caio é do clube, mas não jogou; a Ana lançou o placar.
         Assert.DoesNotContain(day.Playing, e => e.Person?.Id == caioId);
+        await _factory.DeliverAsync();
         var sent = Assert.Single(_factory.Push.Sent);
         Assert.Equal(("https://push.example.com/bia", "Votação aberta: Domingo", $"/jogos/{dayId}"), (sent.Endpoint, sent.Title, sent.Url));
         Assert.Equal("Jogo de domingo, 27/12: 5 x 3. Vote nos craques e perebas.", sent.Body);
@@ -814,6 +823,7 @@ public sealed class FlowTests : IDisposable
 
         await ana.PostAsync($"/api/clubs/{clubId}/invitations", new { personId = (await bia.GetAsync<MeResponse>("/api/me")).PersonId });
         await caio.PostAsync($"/api/clubs/{clubId}/join-requests");
+        await _factory.DeliverAsync();
 
         Assert.Equal(
             [
@@ -833,9 +843,68 @@ public sealed class FlowTests : IDisposable
         _factory.Push.Gone["https://push.example.com/velho"] = true;
 
         await (await _factory.SignUpAsync("Bia")).PostAsync($"/api/clubs/{clubId}/join-requests");
+        await _factory.DeliverAsync();
 
         Assert.Single(_factory.Push.Sent);
         Assert.Equal(0, await Db(db => db.PushDevices.CountAsync()));
+        Assert.Equal(0, await Db(db => db.QueuedNotifications.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Notifications_WhenOneDeviceFails_OnlyThatOneIsRetried_UntilItWorks()
+    {
+        var ana = await _factory.SignUpAsync("Ana");
+        var clubId = await ana.CreateAsync("/api/clubs", NewClub("Clube da Ana"));
+        foreach (var device in new[] { "celular", "tablet" })
+        {
+            await ana.PutAsync("/api/notifications/devices", new { endpoint = $"https://push.example.com/{device}", keys = new { p256dh = "chave", auth = "segredo" } });
+        }
+
+        _factory.Push.Failing["https://push.example.com/tablet"] = true;
+        await (await _factory.SignUpAsync("Bia")).PostAsync($"/api/clubs/{clubId}/join-requests");
+        // Nada sai dentro da requisição: o aviso está no banco, onde sobrevive a uma queda da API.
+        Assert.Empty(_factory.Push.Sent);
+        Assert.Equal(1, await Db(db => db.QueuedNotifications.CountAsync()));
+
+        await _factory.DeliverAsync();
+        Assert.Equal("https://push.example.com/celular", Assert.Single(_factory.Push.Sent).Endpoint);
+
+        _factory.Push.Failing.Clear();
+        await _factory.DeliverAsync();
+        Assert.Single(_factory.Push.Sent);
+        await _factory.DeliverAsync(TimeSpan.FromMinutes(2));
+        Assert.Equal(["https://push.example.com/celular", "https://push.example.com/tablet"], _factory.Push.Sent.Select(s => s.Endpoint));
+        Assert.Equal(0, await Db(db => db.QueuedNotifications.CountAsync()));
+    }
+
+    [Fact]
+    public async Task Notifications_InterruptedAreReleased_OldAreDropped_AndNothingIsKeptWithoutTheKeys()
+    {
+        var ana = await _factory.SignUpAsync("Ana");
+        var clubId = await ana.CreateAsync("/api/clubs", NewClub("Clube da Ana"));
+        await ana.PutAsync("/api/notifications/devices", new { endpoint = "https://push.example.com/ana", keys = new { p256dh = "chave", auth = "segredo" } });
+        await (await _factory.SignUpAsync("Bia")).PostAsync($"/api/clubs/{clubId}/join-requests");
+
+        // Reservado por outra cópia da API, que caiu antes de mandar.
+        await using (var scope = _factory.Services.CreateAsyncScope())
+        {
+            var now = DateTime.UtcNow;
+            Assert.NotNull(await scope.ServiceProvider.GetRequiredService<IQueuedNotificationRepository>().ClaimNextAsync(now, now.AddMinutes(5), CancellationToken.None));
+        }
+
+        await _factory.DeliverAsync();
+        Assert.Empty(_factory.Push.Sent);
+        await _factory.DeliverAsync(TimeSpan.FromMinutes(6));
+        Assert.Single(_factory.Push.Sent);
+
+        await (await _factory.SignUpAsync("Caio")).PostAsync($"/api/clubs/{clubId}/join-requests");
+        await _factory.DeliverAsync(TimeSpan.FromHours(25));
+        Assert.Single(_factory.Push.Sent);
+        Assert.Equal(0, await Db(db => db.QueuedNotifications.CountAsync()));
+
+        _factory.Push.PublicKey = null;
+        await (await _factory.SignUpAsync("Davi")).PostAsync($"/api/clubs/{clubId}/join-requests");
+        Assert.Equal(0, await Db(db => db.QueuedNotifications.CountAsync()));
     }
 
     /// <summary>Consulta direto no banco de teste.</summary>
@@ -853,6 +922,7 @@ public sealed class FlowTests : IDisposable
         await president.PostAsync($"/api/clubs/{clubId}/invitations", new { personId });
         await client.PostAsync($"/api/clubs/{clubId}/invitations/answer", new { accept = true });
         await client.PutAsync("/api/notifications/devices", new { endpoint = $"https://push.example.com/{nickname.ToLowerInvariant()}", keys = new { p256dh = "chave", auth = "segredo" } });
+        await _factory.DeliverAsync();
         _factory.Push.Clear();
         return (client, personId);
     }

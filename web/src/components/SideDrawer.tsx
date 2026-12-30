@@ -37,6 +37,8 @@ export function SideDrawer({ title, onClose, footer, onSubmit, children }: SideD
           component="form" sx={fullHeight}
           onSubmit={(event) => {
             event.preventDefault()
+            // Um painel aberto de dentro de outro não envia os dois.
+            event.stopPropagation()
             onSubmit()
           }}
         >

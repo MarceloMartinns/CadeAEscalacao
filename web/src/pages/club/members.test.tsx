@@ -105,6 +105,6 @@ describe('membros do clube', () => {
     signIn()
     serve({ 'GET /api/championships/k1': championship(), 'GET /api/championships/k1/game-days': [] })
     openSite('/campeonatos/k1?aba=jogos')
-    expect((await screen.findAllByRole('tab')).map((tab) => tab.textContent)).toEqual(['Classificação', 'Jogos', 'Histórico', 'Craques e perebas', 'Duplas e rodízio', 'Configuração'])
+    expect((await screen.findAllByRole('tab')).map((tab) => tab.textContent)).toEqual(['Classificação', 'Jogos', 'Histórico', 'Estatísticas', 'Craques e perebas', 'Duplas e rodízio', 'Configuração'])
   })
 })

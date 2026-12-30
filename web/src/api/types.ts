@@ -81,8 +81,11 @@ export interface HomeFriendly {
   goingCount: number
   maxPlayers: number | null
 }
-/** `title` é o nome do clube ou do campeonato; o aviso de campeonato não tem clube. */
-export interface HomeAlert { kind: 'JoinRequest' | 'Tournament' | 'FriendlyInvitation' | 'ClubInvitation'; clubId: string | null; title: string; tournamentId: string | null; text: string }
+/** `title` é o nome do clube ou do campeonato; o aviso de campeonato e o de fotos denunciadas não têm clube. */
+export interface HomeAlert { kind: 'ImageReport' | 'JoinRequest' | 'Tournament' | 'FriendlyInvitation' | 'ClubInvitation'; clubId: string | null; title: string; tournamentId: string | null; text: string }
+export type ImageReportReason = 'Nudity' | 'Violence' | 'Offensive' | 'Impersonation' | 'Other'
+/** Uma imagem denunciada, com todas as denúncias dela juntas. `id` responde a todas. */
+export interface ReportedImage { id: string; name: string; isCrest: boolean; imageUrl: string | null; reports: number; reasons: ImageReportReason[]; firstReportedAt: string }
 /** Assuntos dos avisos no celular. */
 export type NotificationKind = 'GameListOpened' | 'ClubMembership' | 'VotingOpened'
 /** `publicKey` nula: o servidor não tem as chaves de envio, e não há avisos. */
@@ -305,8 +308,11 @@ export interface GameEntry {
   recentGames: number
   positions: SportPosition[]
   rating: number | null
-  /** Gols informados no placar; zero também quando ninguém informou. */
+  /** Informados no placar, como as assistências e os cartões; zero também quando ninguém informou. */
   goals: number
+  assists: number
+  yellowCards: number
+  redCards: number
 }
 export interface GameDayDetails {
   id: string
@@ -374,10 +380,22 @@ export interface StandingLine {
   scoreAgainst: number
   difference: number
 }
-/** Gols de um jogador num jogo. No jogo individual, `playerId` é o id do nome na lista. */
-export interface PlayerGoals {
+/** O que um jogador fez num jogo. No jogo individual, `playerId` é o id do nome na lista. */
+export interface PlayerStats {
   playerId: string
   goals: number
+  assists: number
+  yellowCards: number
+  redCards: number
+}
+/** Soma dos jogos de uma pessoa no campeonato individual. */
+export interface PlayerStatsRow {
+  person: Person
+  games: number
+  goals: number
+  assists: number
+  yellowCards: number
+  redCards: number
 }
 export interface Fixture {
   id: string
@@ -393,8 +411,8 @@ export interface Fixture {
   homePenalties: number | null
   awayPenalties: number | null
   winnerId: string | null
-  /** Pode não somar o placar: informar é opcional. */
-  goals: PlayerGoals[]
+  /** Os gols podem não somar o placar: informar é opcional. */
+  stats: PlayerStats[]
 }
 /** Quem disputa: uma equipe, uma pessoa ou um clube. Convites e pedidos só vêm para quem organiza e para o interessado. */
 export interface Entrant {

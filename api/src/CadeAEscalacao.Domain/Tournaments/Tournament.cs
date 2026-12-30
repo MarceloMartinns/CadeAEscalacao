@@ -15,7 +15,7 @@ public sealed class Tournament : AggregateRoot
     private readonly List<Entrant> _entrants = [];
     private readonly List<EntrantPlayer> _players = [];
     private readonly List<Fixture> _fixtures = [];
-    private readonly List<FixtureGoals> _goals = [];
+    private readonly List<FixtureStats> _stats = [];
 
     private Tournament(Guid? clubId, Guid? creatorId, TournamentKind kind, Modality? modality, string? sport)
     {
@@ -76,8 +76,8 @@ public sealed class Tournament : AggregateRoot
 
     public IReadOnlyList<Fixture> Fixtures => _fixtures;
 
-    /// <summary>Quem fez os gols de cada jogo, quando informado.</summary>
-    public IReadOnlyList<FixtureGoals> Goals => _goals;
+    /// <summary>Gols, assistências e cartões de cada jogo, quando informados.</summary>
+    public IReadOnlyList<FixtureStats> Stats => _stats;
 
     /// <summary>Quem disputa: sem os convites e pedidos esperando resposta.</summary>
     public IEnumerable<Entrant> Competitors => _entrants.Where(e => e.Status == EntrantStatus.Accepted);
@@ -244,10 +244,10 @@ public sealed class Tournament : AggregateRoot
         _players.RemoveAll(p => p.EntrantId == entrantId);
     }
 
-    /// <summary>Tira a pessoa da equipe em que ela joga, se houver. Os gols dela ficam sem autor; os placares não mudam.</summary>
+    /// <summary>Tira a pessoa da equipe em que ela joga, se houver. Os gols, as assistências e os cartões dela saem; os placares não mudam.</summary>
     public void RemovePlayer(Guid personId)
     {
-        _goals.RemoveAll(g => _players.Exists(p => p.Id == g.PlayerId && p.PersonId == personId));
+        _stats.RemoveAll(g => _players.Exists(p => p.Id == g.PlayerId && p.PersonId == personId));
         _players.RemoveAll(p => p.PersonId == personId);
     }
 
@@ -344,9 +344,9 @@ public sealed class Tournament : AggregateRoot
     public void Schedule(Guid fixtureId, DateTimeOffset? playsAt) => GetFixture(fixtureId).PlaysAt = playsAt;
 
     /// <summary>Registra ou corrige um placar. No mata-mata, empate exige pênaltis e o vencedor avança.</summary>
-    /// <param name="goals">Quem fez os gols, sem os do desempate. Opcional; substitui o que havia antes.</param>
+    /// <param name="stats">Gols, assistências e cartões, sem os gols do desempate. Opcional; substitui o que havia antes.</param>
     public void RegisterResult(
-        Guid fixtureId, int homeScore, int awayScore, PenaltyScore? penalties = null, IReadOnlyCollection<PlayerGoals>? goals = null)
+        Guid fixtureId, int homeScore, int awayScore, PenaltyScore? penalties = null, IReadOnlyCollection<PlayerStats>? stats = null)
     {
         var fixture = GetFixture(fixtureId);
         ModalityRules.EnsureScore(homeScore, awayScore, AllowsDraw);
@@ -354,7 +354,7 @@ public sealed class Tournament : AggregateRoot
             fixture is { HomeId: not null, AwayId: not null }, "Os participantes deste jogo ainda não estão definidos.");
         EnsurePenalties(fixture.IsKnockout && homeScore == awayScore, penalties);
         EnsureCanChangeResult(fixture);
-        SetGoals(fixture, homeScore, awayScore, PlayerGoals.Read(Modality, goals));
+        SetStats(fixture, homeScore, awayScore, PlayerStats.Read(Modality, stats));
 
         (fixture.HomeScore, fixture.AwayScore) = (homeScore, awayScore);
         (fixture.HomePenalties, fixture.AwayPenalties) = (penalties?.Home, penalties?.Away);
@@ -376,24 +376,25 @@ public sealed class Tournament : AggregateRoot
         [.. Competitors.Where(e => e.Group == group).Select(e => e.Id)],
         _fixtures.Where(f => !f.IsKnockout && f.Group == group));
 
-    private void SetGoals(Fixture fixture, int homeScore, int awayScore, IReadOnlyDictionary<Guid, int> goals)
+    private void SetStats(Fixture fixture, int homeScore, int awayScore, IReadOnlyDictionary<Guid, PlayerStats> byPlayer)
     {
-        IEnumerable<int> Of(Guid? entrantId) => PlayersOf(entrantId!.Value).Where(p => goals.ContainsKey(p.Id)).Select(p => goals[p.Id]);
-        Guard.Ensure(Of(fixture.HomeId).Concat(Of(fixture.AwayId)).Count() == goals.Count, "Só jogadores das duas equipes podem ter gols.");
-        PlayerGoals.EnsureFit(Of(fixture.HomeId), homeScore);
-        PlayerGoals.EnsureFit(Of(fixture.AwayId), awayScore);
+        IEnumerable<PlayerStats> Of(Guid? entrantId) => PlayersOf(entrantId!.Value).Where(p => byPlayer.ContainsKey(p.Id)).Select(p => byPlayer[p.Id]);
+        Guard.Ensure(
+            Of(fixture.HomeId).Concat(Of(fixture.AwayId)).Count() == byPlayer.Count, "Só jogadores das duas equipes podem ter gols, assistências ou cartões.");
+        PlayerStats.EnsureFit(Of(fixture.HomeId), homeScore);
+        PlayerStats.EnsureFit(Of(fixture.AwayId), awayScore);
 
-        _goals.RemoveAll(g => g.FixtureId == fixture.Id && !goals.ContainsKey(g.PlayerId));
-        foreach (var (playerId, count) in goals)
+        _stats.RemoveAll(s => s.FixtureId == fixture.Id && !byPlayer.ContainsKey(s.PlayerId));
+        foreach (var stats in byPlayer.Values)
         {
-            if (_goals.Find(g => g.FixtureId == fixture.Id && g.PlayerId == playerId) is { } existing)
+            var line = _stats.Find(s => s.FixtureId == fixture.Id && s.PlayerId == stats.PlayerId);
+            if (line is null)
             {
-                existing.Count = count;
+                line = new FixtureStats(fixture.Id, stats.PlayerId);
+                _stats.Add(line);
             }
-            else
-            {
-                _goals.Add(new FixtureGoals(fixture.Id, playerId, count));
-            }
+
+            line.Set(stats);
         }
     }
 
@@ -571,8 +572,8 @@ public sealed class Tournament : AggregateRoot
             !_players.Exists(p => p.EntrantId != entrant.Id && p.PersonId is { } id && ids.Contains(id)), "Há jogador que já está em outra equipe deste campeonato.");
         bool Leaves(EntrantPlayer p) => p.EntrantId == entrant.Id && (p.PersonId is { } id ? !ids.Contains(id) : !guests.Contains(p.Name!));
         Guard.Ensure(
-            !_goals.Exists(g => _players.Exists(p => p.Id == g.PlayerId && Leaves(p))),
-            "Quem já tem gols no campeonato não pode sair da equipe. Corrija antes os gols nos placares.");
+            !_stats.Exists(g => _players.Exists(p => p.Id == g.PlayerId && Leaves(p))),
+            "Quem já tem gols, assistências ou cartões no campeonato não pode sair da equipe. Corrija antes os placares.");
         _players.RemoveAll(Leaves);
         _players.AddRange(ids.Where(id => !_players.Exists(p => p.PersonId == id)).Select(id => new EntrantPlayer(entrant.Id, id, null)));
         _players.AddRange(guests.Where(n => !PlayersOf(entrant.Id).Any(p => p.Name == n)).Select(n => new EntrantPlayer(entrant.Id, null, n)).ToList());

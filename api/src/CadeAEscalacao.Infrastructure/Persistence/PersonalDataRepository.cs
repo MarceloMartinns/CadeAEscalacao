@@ -37,7 +37,8 @@ internal sealed class PersonalDataRepository(AppDbContext db) : IPersonalDataRep
             await db.SkillVotes.Where(v => v.TargetId == personId).ToListAsync(ct),
             await db.Wagers.Where(w => w.PersonId == personId).ToListAsync(ct),
             await db.ClubRecords.Where(r => r.Marks.Any(m => m.PersonId == personId)).ToListAsync(ct),
-            await db.PushDevices.Where(d => d.PersonId == personId).ToListAsync(ct));
+            await db.PushDevices.Where(d => d.PersonId == personId).ToListAsync(ct),
+            await db.ImageReports.Where(r => r.ReporterId == personId).ToListAsync(ct));
     }
 
     public async Task<AccountInfo> GetAccountAsync(Guid userId, CancellationToken ct)

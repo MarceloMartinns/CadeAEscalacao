@@ -164,14 +164,21 @@ describe('campeonato aberto', () => {
     await user.clear(screen.getByRole('spinbutton', { name: 'Caio' }))
     await user.type(screen.getByRole('spinbutton', { name: 'Caio' }), '1')
     await user.click(button('Salvar placar'))
-    await waitFor(() => expect(writes()[0].body).toEqual({ homeScore: 2, awayScore: 1, penalties: null, goals: [] }))
+    await waitFor(() => expect(writes()[0].body).toEqual({ homeScore: 2, awayScore: 1, penalties: null, stats: [] }))
   })
 
   it('o placar aceita quantos gols cada jogador fez, sem obrigar', async () => {
-    const played = fixture('e1', 'e2', { homeScore: 4, awayScore: 1, winnerId: 'e1', goals: [{ playerId: 'e1-p-bia', goals: 3 }] })
+    const none = { goals: 0, assists: 0, yellowCards: 0, redCards: 0 }
+    const played = fixture('e1', 'e2', { homeScore: 4, awayScore: 1, winnerId: 'e1', stats: [{ ...none, playerId: 'e1-p-bia', goals: 3 }, { ...none, playerId: 'e2-p-caio', yellowCards: 1 }] })
     const user = open(tournament({ status: 'Rounds', entrants: [teamEntrant('e1', 'Raios', bia, [bia, ana]), teamEntrant('e2', 'Trovões', caio, [caio])], fixtures: [played] }))
     serve({ [`PUT ${url}/fixtures/x1/result`]: undefined })
     expect(await screen.findByText('Bia (3)')).toBeInTheDocument()
+    expect(screen.getByText('Amarelos: Caio')).toBeInTheDocument()
+    // A soma dos jogos, com os artilheiros primeiro.
+    await user.click(screen.getByRole('tab', { name: 'Estatísticas' }))
+    const rows = within(screen.getByRole('table', { name: 'Gols, assistências e cartões' })).getAllByRole('row').slice(1)
+    expect(rows.map((row) => row.textContent)).toEqual(['BiaRaios3000', 'CaioTrovões0010'])
+    await user.click(screen.getByRole('tab', { name: 'Jogos' }))
     await user.click(button('Corrigir placar: Raios x Trovões'))
     const drawer = within(await screen.findByRole('dialog'))
     expect(drawer.getByText('3 de 4 com autor')).toBeInTheDocument()
@@ -187,7 +194,9 @@ describe('campeonato aberto', () => {
     await user.click(drawer.getByRole('button', { name: 'Tirar gol de Bia' }))
     await user.click(drawer.getByRole('button', { name: 'Tirar gol de Bia' }))
     await user.click(button('Salvar placar'))
-    await waitFor(() => expect(writes()[0].body).toEqual({ homeScore: 2, awayScore: 1, penalties: null, goals: [{ playerId: 'e1-p-bia', goals: 1 }, { playerId: 'e1-p-ana', goals: 1 }] }))
+    await waitFor(() => expect(writes()[0].body).toEqual({ homeScore: 2, awayScore: 1, penalties: null, stats: [
+      { ...none, playerId: 'e1-p-bia', goals: 1 }, { ...none, playerId: 'e2-p-caio', yellowCards: 1 }, { ...none, playerId: 'e1-p-ana', goals: 1 },
+    ] }))
   })
 
   it('excluir pede confirmação e volta para a lista', async () => {

@@ -45,10 +45,23 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
         return client;
     }
 
+    /// <summary>Manda os avisos vencidos, como o envio em segundo plano faria daqui a <paramref name="later"/>.</summary>
+    public async Task DeliverAsync(TimeSpan later = default)
+    {
+        bool delivered;
+        do
+        {
+            await using var scope = Services.CreateAsyncScope();
+            delivered = await scope.ServiceProvider.GetRequiredService<NotificationDelivery>().DeliverNextAsync(DateTime.UtcNow + later, CancellationToken.None);
+        }
+        while (delivered);
+    }
+
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
         _connection.Open();
         builder.UseSetting("ConnectionStrings:Default", "Host=nao-usado");
+        builder.UseSetting("Admin:Email", "admin@example.com");
         builder.ConfigureServices(services =>
         {
             services.RemoveAll<DbContextOptions<AppDbContext>>();
@@ -60,9 +73,8 @@ public sealed class ApiFactory : WebApplicationFactory<Program>
 
             services.RemoveAll<IPushSender>();
             services.AddSingleton<IPushSender>(Push);
-            // Entrega na hora, para o teste ver os avisos assim que a requisição termina.
-            services.RemoveAll<INotificationQueue>();
-            services.AddSingleton<INotificationQueue, ImmediateNotificationQueue>();
+            // Sem o envio em segundo plano: o teste escolhe a hora, com DeliverAsync.
+            services.Remove(services.Single(s => s.ImplementationType?.Name == "NotificationWorker"));
 
             using var scope = services.BuildServiceProvider().CreateScope();
             scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.EnsureCreated();
@@ -102,27 +114,26 @@ public sealed class FakePushSender : IPushSender
     /// <summary>Aparelhos que o serviço de push diz não existirem mais.</summary>
     public ConcurrentDictionary<string, bool> Gone { get; } = new();
 
-    public string? PublicKey => "chave-publica-de-teste";
+    /// <summary>Aparelhos em que o envio falha, como quando o serviço de push está fora do ar.</summary>
+    public ConcurrentDictionary<string, bool> Failing { get; } = new();
+
+    public string? PublicKey { get; set; } = "chave-publica-de-teste";
 
     public IReadOnlyList<(string Endpoint, string Title, string Body, string Url)> Sent => [.. _sent];
 
     public Task<PushResult> SendAsync(PushDevice device, string payload, CancellationToken ct)
     {
+        if (Failing.ContainsKey(device.Endpoint))
+        {
+            return Task.FromResult(PushResult.Failed);
+        }
+
         var json = JsonDocument.Parse(payload).RootElement;
         _sent.Enqueue((device.Endpoint, json.GetProperty("title").GetString()!, json.GetProperty("body").GetString()!, json.GetProperty("url").GetString()!));
         return Task.FromResult(Gone.ContainsKey(device.Endpoint) ? PushResult.Gone : PushResult.Sent);
     }
 
     public void Clear() => _sent.Clear();
-}
-
-internal sealed class ImmediateNotificationQueue(IServiceScopeFactory scopes) : INotificationQueue
-{
-    public void Enqueue(Notification notification)
-    {
-        using var scope = scopes.CreateScope();
-        scope.ServiceProvider.GetRequiredService<NotificationDelivery>().DeliverAsync(notification, CancellationToken.None).GetAwaiter().GetResult();
-    }
 }
 
 /// <summary>Atalhos para os testes lerem como o fluxo real.</summary>

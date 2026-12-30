@@ -1,5 +1,6 @@
 using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Common;
+using CadeAEscalacao.Application.Moderation;
 using CadeAEscalacao.Application.Notifications;
 using CadeAEscalacao.Domain.Clubs;
 using CadeAEscalacao.Domain.Common;
@@ -81,6 +82,7 @@ public sealed class ClubService(
     IChampionshipBillingRepository billings,
     ILedgerRepository ledger,
     IExpenseSplitRepository splits,
+    IImageReportRepository imageReports,
     IImageStorage images,
     IUnitOfWork unitOfWork,
     INotificationQueue notifications)
@@ -201,13 +203,13 @@ public sealed class ClubService(
             await UpdateChampionshipsAsync(club, ct);
         }
 
-        await unitOfWork.SaveAsync(ct);
-        if (!joined)
+        else
         {
             notifications.Enqueue(new Notification(
                 [personId], NotificationKind.ClubMembership, $"Convite do {club.Name}", "Você foi convidado para entrar no clube. Responda no Início.", "/"));
         }
 
+        await unitOfWork.SaveAsync(ct);
         return joined;
     }
 
@@ -306,13 +308,13 @@ public sealed class ClubService(
         var me = await access.MyIdAsync(ct);
         var club = await clubs.GetAsync(clubId, ct);
         club.RequestToJoin(me);
-        await unitOfWork.SaveAsync(ct);
         notifications.Enqueue(new Notification(
             [.. club.Members.Where(m => club.IsBoard(m.PersonId)).Select(m => m.PersonId)],
             NotificationKind.ClubMembership,
             $"Pedido para entrar no {club.Name}",
             $"{(await people.GetAsync(me, ct)).DisplayName} quer entrar no clube.",
             $"/clubes/{clubId}?aba=membros"));
+        await unitOfWork.SaveAsync(ct);
     }
 
     /// <summary>
@@ -351,6 +353,7 @@ public sealed class ClubService(
     private async Task ReplaceCrestAsync(Club club, string? path, CancellationToken ct)
     {
         var previous = club.ChangeCrest(path);
+        await imageReports.RemoveOfImageAsync(previous, ct);
         await unitOfWork.SaveAsync(ct);
         if (previous is not null)
         {

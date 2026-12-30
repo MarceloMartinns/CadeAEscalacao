@@ -7,10 +7,12 @@ using CadeAEscalacao.Domain.Finance;
 using CadeAEscalacao.Domain.Forum;
 using CadeAEscalacao.Domain.Friendlies;
 using CadeAEscalacao.Domain.GameDays;
+using CadeAEscalacao.Domain.Moderation;
 using CadeAEscalacao.Domain.Notifications;
 using CadeAEscalacao.Domain.People;
 using CadeAEscalacao.Domain.Records;
 using CadeAEscalacao.Domain.Tournaments;
+using CadeAEscalacao.Infrastructure.Notifications;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -28,7 +30,8 @@ public sealed class AppUser : IdentityUser<Guid>
     public string? PrivacyVersion { get; set; }
 }
 
-public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
+/// <param name="signal">Acorda o envio de avisos. Nulo nas ferramentas do EF.</param>
+public sealed class AppDbContext(DbContextOptions<AppDbContext> options, NotificationSignal? signal = null)
     : IdentityUserContext<AppUser, Guid>(options), IUnitOfWork
 {
     /// <summary>Fora do schema <c>public</c>, que o Supabase publica na API de dados dele.</summary>
@@ -52,6 +55,10 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public DbSet<PushDevice> PushDevices => Set<PushDevice>();
 
+    public DbSet<QueuedNotification> QueuedNotifications => Set<QueuedNotification>();
+
+    public DbSet<ImageReport> ImageReports => Set<ImageReport>();
+
     public DbSet<Topic> Topics => Set<Topic>();
 
     public DbSet<ClubRecord> ClubRecords => Set<ClubRecord>();
@@ -66,10 +73,17 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
 
     public async Task SaveAsync(CancellationToken ct) => await SaveChangesAsync(ct);
 
-    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
         BumpVersions();
-        return base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        var hasNotifications = ChangeTracker.Entries<QueuedNotification>().Any(e => e.State == EntityState.Added);
+        var saved = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (hasNotifications)
+        {
+            signal?.Set();
+        }
+
+        return saved;
     }
 
     protected override void OnModelCreating(ModelBuilder builder)

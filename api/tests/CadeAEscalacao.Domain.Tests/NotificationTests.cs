@@ -36,3 +36,24 @@ public sealed class NotificationTests
         Assert.Empty(person.MutedNotifications);
     }
 }
+
+public sealed class QueuedNotificationTests
+{
+    private static readonly DateTime Now = new(2026, 12, 30, 12, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void QueuedNotification_StartsReady_AndExpiresAfterADay()
+    {
+        var notification = QueuedNotification.Create(Guid.NewGuid(), NotificationKind.VotingOpened, "Título", "Texto", "/", Now);
+
+        Assert.Equal((Now, 0, null), (notification.DueAt, notification.Attempts, notification.DeviceId));
+        Assert.False(notification.IsStale(Now.AddHours(24)));
+        Assert.True(notification.IsStale(Now.AddHours(25)));
+
+        // A nova tentativa é só para o aparelho que falhou e não renova o prazo.
+        var device = Guid.NewGuid();
+        var retry = notification.RetryFor(device, Now.AddHours(23))!;
+        Assert.Equal((device, Now.AddHours(23).AddMinutes(1), "Título"), (retry.DeviceId!.Value, retry.DueAt, retry.Title));
+        Assert.True(retry.IsStale(Now.AddHours(25)));
+    }
+}

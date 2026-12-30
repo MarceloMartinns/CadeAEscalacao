@@ -4,12 +4,12 @@ import { Button, NumberField, TextField, Typography } from '@tessera-ts/assets'
 import { useState, type ReactNode } from 'react'
 import { api, useAction } from '../../api/client'
 import type { Entrant, Fixture, TournamentDetails } from '../../api/types'
-import { ScorersFields } from '../../components/ScorersFields'
 import { Section } from '../../components/Section'
 import { FormDrawer } from '../../components/SideDrawer'
+import { StatsFields } from '../../components/StatsFields'
 import { formatDateTime } from '../../lib/format'
-import { exceedsScore, fromGoals, hasScorers, scorersText, toGoals } from '../../lib/goals'
 import { groupName, scoreUnit } from '../../lib/labels'
+import { fromStats, hasPlayerStats, statInfo, statsProblems, statText, toStats } from '../../lib/stats'
 import { useBrand } from '../../theme/brand'
 import { EntrantMark } from './EntrantMark'
 
@@ -68,15 +68,15 @@ export function Fixtures({ tournament }: Props) {
 
 interface MatchProps { fixture: Fixture; home?: Entrant; away?: Entrant; tieBreak: string; children?: ReactNode }
 
-/** Um jogo: os dois lados com o placar no meio, quem marcou e os botões. */
+/** Um jogo: os dois lados com o placar no meio, o que cada jogador fez e os botões. */
 function Match({ fixture, home, away, tieBreak, children }: MatchProps) {
   const { surface } = useBrand()
-  const goals = toGoals(fixture.goals)
+  const stats = toStats(fixture.stats)
   const about = [fixture.group && groupName(fixture.group), fixture.playsAt && formatDateTime(fixture.playsAt)].filter(Boolean).join(' · ')
   const score = fixture.homeScore === null ? 'x' : `${fixture.homeScore} x ${fixture.awayScore}`
 
   const side = (entrant: Entrant | undefined, isHome: boolean) => {
-    const scorers = entrant && scorersText(entrant.players, goals)
+    const lines = statInfo.map(({ key, title }) => ({ key, title, text: statText(entrant?.players ?? [], stats, key) })).filter((line) => line.text)
     return (
       <Box sx={{ minWidth: 0, textAlign: isHome ? 'right' : 'left' }}>
         {/* No celular a marca fica em cima do nome, que assim tem mais largura. */}
@@ -86,7 +86,8 @@ function Match({ fixture, home, away, tieBreak, children }: MatchProps) {
             <Typography fontWeight={entrant && fixture.winnerId === entrant.id ? 700 : 500} textColor={entrant ? undefined : 'text.secondary'}>{entrant?.name ?? 'A definir'}</Typography>
           </Box>
         </Stack>
-        {scorers && <Typography fontSize={14} textColor="text.secondary">{scorers}</Typography>}
+        {/* Os gols vêm sem título, como em qualquer placar. */}
+        {lines.map(({ key, title, text }) => <Typography key={key} fontSize={14} textColor="text.secondary">{key === 'goals' ? text : `${title}: ${text}`}</Typography>)}
       </Box>
     )
   }
@@ -112,29 +113,29 @@ function ResultForm({ tournament, fixture, home, away, onClose }: Props & { fixt
   const [awayScore, setAwayScore] = useState(fixture.awayScore)
   const [homePenalties, setHomePenalties] = useState(fixture.homePenalties)
   const [awayPenalties, setAwayPenalties] = useState(fixture.awayPenalties)
-  const [goals, setGoals] = useState(() => toGoals(fixture.goals))
+  const [stats, setStats] = useState(() => toStats(fixture.stats))
   const { modality, allowsDraw } = tournament.settings
   const isTied = homeScore !== null && homeScore === awayScore
   const needsPenalties = fixture.isKnockout && isTied
   const teams = [{ ...home, score: homeScore }, { ...away, score: awayScore }]
   const names: [string, string] = [home.name, away.name]
-  const countsGoals = hasScorers(modality) && teams.some((team) => team.players.length > 0)
+  const hasStats = hasPlayerStats(modality) && teams.some((team) => team.players.length > 0)
   const isInvalid = homeScore === null || awayScore === null || (isTied && !allowsDraw)
     || (needsPenalties && (homePenalties === null || awayPenalties === null || homePenalties === awayPenalties))
-    || (countsGoals && teams.some((team) => exceedsScore(team, goals)))
+    || (hasStats && statsProblems(teams, stats).length > 0)
 
   return (
     <FormDrawer
       title="Placar" submitLabel="Salvar placar" pending={pending} disabled={isInvalid} onClose={onClose}
       onSubmit={() => void run(() => api.put(`/api/tournaments/${tournament.id}/fixtures/${fixture.id}/result`, {
-        homeScore, awayScore, penalties: needsPenalties ? { home: homePenalties, away: awayPenalties } : null, goals: countsGoals ? fromGoals(goals) : [],
+        homeScore, awayScore, penalties: needsPenalties ? { home: homePenalties, away: awayPenalties } : null, stats: hasStats ? fromStats(stats) : [],
       }), 'Placar salvo.').then((ok) => ok && onClose())}
     >
       <ScorePair unit={modality && scoreUnit[modality]} names={names} values={[homeScore, awayScore]} onChange={[setHomeScore, setAwayScore]} />
       {!allowsDraw && <Typography fontSize={14} textColor="text.secondary">Este campeonato não tem empate.</Typography>}
       {/* Só o futebol desempata nos pênaltis. */}
       {needsPenalties && <ScorePair unit={modality ? 'pênaltis' : 'desempate'} names={names} values={[homePenalties, awayPenalties]} onChange={[setHomePenalties, setAwayPenalties]} />}
-      {countsGoals && <ScorersFields teams={teams} value={goals} onChange={setGoals} />}
+      {hasStats && <StatsFields teams={teams} value={stats} onChange={setStats} />}
     </FormDrawer>
   )
 }

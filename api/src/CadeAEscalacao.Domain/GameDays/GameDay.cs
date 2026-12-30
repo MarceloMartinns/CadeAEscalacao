@@ -340,18 +340,18 @@ public sealed class GameDay : AggregateRoot
     }
 
     /// <summary>Registra ou corrige o placar.</summary>
-    /// <param name="goals">Quem fez os gols, pelo nome na lista. Opcional; substitui o que havia antes.</param>
-    public void RegisterResult(Modality modality, int scoreA, int scoreB, IReadOnlyCollection<PlayerGoals>? goals = null)
+    /// <param name="stats">Gols, assistências e cartões, pelo nome na lista. Opcional; substitui o que havia antes.</param>
+    public void RegisterResult(Modality modality, int scoreA, int scoreB, IReadOnlyCollection<PlayerStats>? stats = null)
     {
         Guard.Ensure(Status is GameDayStatus.LineupReady or GameDayStatus.Finished, "A escalação ainda não está pronta.");
         ModalityRules.For(modality).EnsureScore(scoreA, scoreB);
 
-        var scored = PlayerGoals.Read(modality, goals);
-        Guard.Ensure(scored.Keys.All(id => GetEntry(id).IsPlaying), "Só quem jogou pode ter gols.");
-        PlayerGoals.EnsureFit(scored.Where(g => GetEntry(g.Key).Side == Side.A).Select(g => g.Value), scoreA);
-        PlayerGoals.EnsureFit(scored.Where(g => GetEntry(g.Key).Side == Side.B).Select(g => g.Value), scoreB);
+        var byPlayer = PlayerStats.Read(modality, stats);
+        Guard.Ensure(byPlayer.Keys.All(id => GetEntry(id).IsPlaying), "Só quem jogou pode ter gols, assistências ou cartões.");
+        PlayerStats.EnsureFit(byPlayer.Values.Where(s => GetEntry(s.PlayerId).Side == Side.A), scoreA);
+        PlayerStats.EnsureFit(byPlayer.Values.Where(s => GetEntry(s.PlayerId).Side == Side.B), scoreB);
 
-        _entries.ForEach(e => e.Goals = scored.GetValueOrDefault(e.Id));
+        _entries.ForEach(e => e.SetStats(byPlayer.GetValueOrDefault(e.Id)));
         (ScoreA, ScoreB, Difference, Status) = (scoreA, scoreB, scoreA - scoreB, GameDayStatus.Finished);
     }
 

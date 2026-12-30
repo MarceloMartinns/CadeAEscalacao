@@ -15,6 +15,7 @@ import { NotFoundPage } from './pages/NotFoundPage'
 import { DeleteAccountButton } from './pages/privacy/MyData'
 import { PRIVACY, PrivacyPage } from './pages/privacy/PrivacyPage'
 import { ProfileForm, ProfilePage } from './pages/ProfilePage'
+import { ReportsPage } from './pages/ReportsPage'
 import { TournamentPage } from './pages/tournament/TournamentPage'
 import { TournamentsPage } from './pages/tournament/TournamentsPage'
 
@@ -44,6 +45,7 @@ export function App() {
           <Route index element={<HomePage />} />
           <Route path="/como-usar" element={<GuidePage />} />
           <Route path="/perfil" element={<ProfilePage />} />
+          <Route path="/denuncias" element={<ReportsPage />} />
           <Route path="/clubes" element={<ClubsPage />} />
           <Route path="/clubes/:id" element={<ClubPage />} />
           <Route path="/campeonatos/:id" element={<ChampionshipPage />} />

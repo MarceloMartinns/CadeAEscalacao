@@ -20,7 +20,7 @@ const actionText: Record<HomeGame['action'], string | null> = {
 
 /** Tela em que a pessoa responde à pendência. */
 const alertTarget = ({ kind, clubId, tournamentId }: HomeAlert) =>
-  tournamentId ? `/torneios/${tournamentId}` : `/clubes/${clubId}?aba=${kind === 'FriendlyInvitation' ? 'amistosos' : 'membros'}`
+  kind === 'ImageReport' ? '/denuncias' : tournamentId ? `/torneios/${tournamentId}` : `/clubes/${clubId}?aba=${kind === 'FriendlyInvitation' ? 'amistosos' : 'membros'}`
 
 export function HomePage() {
   const navigate = useNavigate()
@@ -47,7 +47,7 @@ export function HomePage() {
                     </Stack>
                   </Alert>
                 ) : (
-                  <Alert key={index} severity="info" title={alert.title} action={<Button size="small" variant="text" onClick={() => navigate(alertTarget(alert))}>Responder</Button>}>
+                  <Alert key={index} severity="info" title={alert.title} action={<Button size="small" variant="text" onClick={() => navigate(alertTarget(alert))}>{alert.kind === 'ImageReport' ? 'Analisar' : 'Responder'}</Button>}>
                     {alert.text}
                   </Alert>
                 ))}

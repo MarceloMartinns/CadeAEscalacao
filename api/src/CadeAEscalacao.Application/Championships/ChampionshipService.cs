@@ -65,6 +65,9 @@ public sealed record HistoryRow(PersonDto Person, int Points, IReadOnlyDictionar
 /// <summary>Pontos de cada pessoa em cada jogo, com as pessoas na ordem da classificação.</summary>
 public sealed record ChampionshipHistory(IReadOnlyList<HistoryGame> Games, IReadOnlyList<HistoryRow> Rows);
 
+/// <summary>Gols, assistências e cartões de uma pessoa, somados.</summary>
+public sealed record PlayerStatsRow(PersonDto Person, int Games, int Goals, int Assists, int YellowCards, int RedCards);
+
 public sealed class ChampionshipService(
     ClubAccess access, IChampionshipRepository championships, IGameDayRepository gameDays, IPersonRepository people, IImageStorage images, IUnitOfWork unitOfWork,
     TimeProvider clock)
@@ -169,6 +172,21 @@ public sealed class ChampionshipService(
                 .. lines.Select(l => new HistoryRow(
                     names[l.PersonId], l.Points, results[l.PersonId].ToDictionary(r => r.GameDayId, r => championship.Scoring.PointsFor(r.Difference)))),
             ]);
+    }
+
+    /// <summary>Quem tem gol, assistência ou cartão numa temporada, ou em todos os jogos quando ela não é informada. Primeiro os artilheiros.</summary>
+    public async Task<IReadOnlyList<PlayerStatsRow>> StatsAsync(Guid id, Guid? seasonId, CancellationToken ct)
+    {
+        var (_, _, days, lines, names) = await FinishedGamesAsync(id, seasonId, ct);
+        var entries = days.SelectMany(d => d.Entries).Where(e => e.IsPlaying).ToLookup(e => e.PersonId);
+        return
+        [
+            .. lines.Select(l => (Line: l, Games: entries[l.PersonId]))
+                .Select(x => new PlayerStatsRow(
+                    names[x.Line.PersonId], x.Line.Games, x.Games.Sum(e => e.Goals), x.Games.Sum(e => e.Assists), x.Games.Sum(e => e.YellowCards), x.Games.Sum(e => e.RedCards)))
+                .Where(r => r.Goals + r.Assists + r.YellowCards + r.RedCards > 0)
+                .OrderByDescending(r => r.Goals).ThenByDescending(r => r.Assists).ThenBy(r => r.Person.Name),
+        ];
     }
 
     /// <summary>Jogos encerrados e a classificação deles, com quem divide a posição em ordem alfabética.</summary>

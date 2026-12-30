@@ -120,14 +120,13 @@ public sealed class EntrantPlayer
     public string? Name { get; private init; }
 }
 
-/// <summary>Gols de um jogador de equipe num jogo.</summary>
-public sealed class FixtureGoals
+/// <summary>Gols, assistências e cartões de um jogador de equipe num jogo.</summary>
+public sealed class FixtureStats
 {
-    internal FixtureGoals(Guid fixtureId, Guid playerId, int count)
+    internal FixtureStats(Guid fixtureId, Guid playerId)
     {
         FixtureId = fixtureId;
         PlayerId = playerId;
-        Count = count;
     }
 
     public Guid Id { get; private init; } = Guid.CreateVersion7();
@@ -136,7 +135,16 @@ public sealed class FixtureGoals
 
     public Guid PlayerId { get; private init; }
 
-    public int Count { get; internal set; }
+    public int Goals { get; private set; }
+
+    public int Assists { get; private set; }
+
+    public int YellowCards { get; private set; }
+
+    public int RedCards { get; private set; }
+
+    internal void Set(PlayerStats stats) =>
+        (Goals, Assists, YellowCards, RedCards) = (stats.Goals, stats.Assists, stats.YellowCards, stats.RedCards);
 }
 
 public sealed class Fixture

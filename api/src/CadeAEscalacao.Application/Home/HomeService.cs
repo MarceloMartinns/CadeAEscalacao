@@ -1,5 +1,6 @@
 using CadeAEscalacao.Application.Abstractions;
 using CadeAEscalacao.Application.Common;
+using CadeAEscalacao.Application.Moderation;
 using CadeAEscalacao.Domain.Common;
 using CadeAEscalacao.Domain.Friendlies;
 using CadeAEscalacao.Domain.GameDays;
@@ -28,8 +29,8 @@ public sealed record HomeFriendly(
     Guid Id, Guid ClubId, string ClubName, string OpponentName, Modality Modality, DateTimeOffset PlaysAt, string? Location,
     FriendlyStatus Status, bool? IsGoing, bool IsWaiting, int GoingCount, int? MaxPlayers);
 
-/// <param name="Kind">JoinRequest, Tournament (convite ou pedidos de um campeonato), FriendlyInvitation ou ClubInvitation (convite para mim).</param>
-/// <param name="ClubId">Nulo no aviso de campeonato, que não é de clube nenhum.</param>
+/// <param name="Kind">JoinRequest, Tournament (convite ou pedidos de um campeonato), FriendlyInvitation, ClubInvitation (convite para mim) ou ImageReport (fotos denunciadas que posso analisar).</param>
+/// <param name="ClubId">Nulo no aviso de campeonato e no de fotos denunciadas, que não são de um clube só.</param>
 /// <param name="Title">Nome do clube ou do campeonato.</param>
 public sealed record HomeAlert(string Kind, Guid? ClubId, string Title, Guid? TournamentId, string Text);
 
@@ -44,6 +45,7 @@ public sealed class HomeService(
     IGameDayRepository gameDays,
     ITournamentRepository tournaments,
     IFriendlyRepository friendlies,
+    ImageReportService imageReports,
     TimeProvider clock)
 {
     public async Task<HomeResponse> GetAsync(CancellationToken ct)
@@ -106,7 +108,11 @@ public sealed class HomeService(
         var invitedTo = (await clubs.ListInvitingAsync(me, ct)).OrderBy(c => c.Name)
             .Select(c => new HomeAlert("ClubInvitation", c.Id, c.Name, null, "Você foi convidado para entrar no clube."));
 
-        return new HomeResponse([.. games], [.. friendlyCards], [.. positions.OrderBy(c => c.Name)], [.. invitedTo, .. alerts, .. invitations]);
+        var reported = (await imageReports.ListAsync(ct)).Count;
+        HomeAlert[] toReview = reported == 0 ? [] : [new HomeAlert(
+            "ImageReport", null, "Fotos denunciadas", null, reported == 1 ? "1 imagem espera a sua análise." : $"{reported} imagens esperam a sua análise.")];
+
+        return new HomeResponse([.. games], [.. friendlyCards], [.. positions.OrderBy(c => c.Name)], [.. toReview, .. invitedTo, .. alerts, .. invitations]);
     }
 
     private async Task<IReadOnlyList<HomeAlert>> AlertsAsync(

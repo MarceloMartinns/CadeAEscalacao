@@ -9,6 +9,7 @@ import { Async } from '../../components/Async'
 import { ClubAvatar } from '../../components/ClubAvatar'
 import { Page } from '../../components/Page'
 import { HeroButton } from '../../components/PageHero'
+import { ReportImage } from '../../components/ReportImage'
 import { CardGrid, Columns, LinkCard, Row, Rows, Section } from '../../components/Section'
 import { countryName } from '../../lib/countries'
 import { saveImage } from '../../lib/image'
@@ -65,10 +66,15 @@ export function ClubsPage() {
                 {list.map((club) => (
                   <Row
                     key={club.id}
-                    end={club.myRole ? <Chip label="Você participa" color="success" /> : club.hasPendingRequest ? <Chip label="Pedido enviado" color="info" /> : (
-                      <Button size="small" disabled={pending} aria-label={`Pedir para entrar em ${club.profile.name}`} onClick={() => void run(() => api.post(`/api/clubs/${club.id}/join-requests`), 'Pedido enviado para a diretoria.')}>
-                        Pedir para entrar
-                      </Button>
+                    end={(
+                      <>
+                        {club.myRole ? <Chip label="Você participa" color="success" /> : club.hasPendingRequest ? <Chip label="Pedido enviado" color="info" /> : (
+                          <Button size="small" disabled={pending} aria-label={`Pedir para entrar em ${club.profile.name}`} onClick={() => void run(() => api.post(`/api/clubs/${club.id}/join-requests`), 'Pedido enviado para a diretoria.')}>
+                            Pedir para entrar
+                          </Button>
+                        )}
+                        {!club.myRole && <ReportImage compact clubId={club.id} name={club.profile.name} imageUrl={club.crestUrl} />}
+                      </>
                     )}
                   >
                     <ClubAvatar club={club} size={36} />
